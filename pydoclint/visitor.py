@@ -1101,7 +1101,7 @@ class Visitor(ast.NodeVisitor):
             else:
                 violations.append(v405)
         elif (
-            not hasGenAsRetAnno or not hasIterAsRetAnno
+            not hasGenAsRetAnno and not hasIterAsRetAnno
         ) and not hasBareReturnStmt:
             violations.append(v405)
 
