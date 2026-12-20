@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from doctest import DocTestParser
 
 from docstring_parser import ParseError
 from docstring_parser.numpydoc import DEFAULT_SECTIONS
@@ -215,10 +216,39 @@ def _validateParsedDoc(doc: Doc) -> None:
             raise ParseError('Parsed docstring attribute has an empty name')
 
 
+def _withoutDoctestOutput(docstring: str) -> str:
+    """Hide expected output only for the NumPy section check."""
+    if '>>>' not in docstring:
+        return docstring
+
+    try:
+        examples = DocTestParser().get_examples(docstring)
+    except ValueError:
+        # A malformed example should not disable section validation.
+        return docstring
+
+    lines = docstring.split('\n')
+    for example in examples:
+        # The parser drops a trailing empty continuation from example.source.
+        # Count the original prompt lines to locate the expected output.
+        start = example.lineno + 1
+        while start < len(lines) and lines[start].lstrip(' \t').startswith(
+            '...'
+        ):
+            start += 1
+        for index in range(start, start + example.want.count('\n')):
+            # Keep a nonblank line so a later rule cannot underline the
+            # prompt. The header pattern ignores colon-terminated lines.
+            lines[index] = 'Doctest output:'
+
+    return '\n'.join(lines)
+
+
 def _validateNumpySectionHeaders(docstring: str) -> None:
     """
     Reject unsupported numpy-style section headers before parser fallback.
     """
+    docstring = _withoutDoctestOutput(docstring)
     unsupportedSectionNames: list[str] = []
     for match in _NUMPY_SECTION_HEADER_PATTERN.finditer(docstring):
         sectionName = match.group(1)
