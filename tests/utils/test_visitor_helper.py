@@ -25,6 +25,7 @@ from pydoclint.utils.visitor_helper import (
     extractReturnTypeFromGeneratorAnnotation,
     extractYieldTypeFromGeneratorOrIteratorAnnotation,
     getDocumentedAndCodeClassArgLists,
+    getReturnAnnotationToDocument,
     getReturnTypeToDocument,
     removeDocstringDefaults,
     shouldIgnoreArgumentName,
@@ -186,6 +187,79 @@ from pydoclint.utils.visitor_helper import (
             True,
             "Literal['a', 'b', 'c']",
         ),
+        # A `#` or a `]` inside a string doesn't change how the annotation
+        # is parsed. See https://github.com/jsh9/pydoclint/issues/343
+        ('Iterator[Annotated[int, "#x"]]', None, True, 'Annotated[int, #x]'),
+        ('Iterable[Annotated[int, "#x"]]', None, True, 'Annotated[int, #x]'),
+        ("Iterator[Literal['a]', 'b']]", None, True, "Literal['a], b]"),
+        (
+            'Generator[Annotated[int, "#x"], None, str]',
+            GeneratorAnnotationKind.GENERATOR,
+            False,
+            'Annotated[int, #x]',
+        ),
+        (
+            "Generator[Literal['a]', 'b'], None, str]",
+            GeneratorAnnotationKind.GENERATOR,
+            False,
+            "Literal['a], b]",
+        ),
+        (
+            'Generator[int, None, Annotated[int, "#x"]]',
+            GeneratorAnnotationKind.GENERATOR,
+            False,
+            'int',
+        ),
+        (
+            'AsyncGenerator[Annotated[int, "#x"], None]',
+            GeneratorAnnotationKind.ASYNC_GENERATOR,
+            False,
+            'Annotated[int, #x]',
+        ),
+        (
+            "AsyncGenerator[Literal['a]', 'b']]",
+            GeneratorAnnotationKind.ASYNC_GENERATOR,
+            False,
+            "Literal['a], b]",
+        ),
+        (  # 4 Generator args are malformed; keep full annotation.
+            'Generator[Annotated[int, "#x"], None, str, bytes]',
+            GeneratorAnnotationKind.GENERATOR,
+            False,
+            'Generator[Annotated[int, #x], None, str, bytes]',
+        ),
+        ('Annotated[int, "#x"]', None, False, 'Annotated[int, #x]'),
+        # What's inside the quotes is formatted like the rest
+        ('Iterator["dict[str,int]"]', None, True, 'dict[str, int]'),
+        ('Iterator["int|None"]', None, True, 'int | None'),
+        (
+            'Generator["dict[str,int]", None, None]',
+            GeneratorAnnotationKind.GENERATOR,
+            False,
+            'dict[str, int]',
+        ),
+        # An annotation that has already lost its quotes can't be parsed;
+        # keep the full annotation.
+        (
+            'Iterator[Annotated[int, #x]]',
+            None,
+            True,
+            'Iterator[Annotated[int, #x]]',
+        ),
+        ("Iterator[Literal['a], b]]", None, True, "Iterator[Literal['a], b]]"),
+        (
+            'Generator[Annotated[int, #x], None, str]',
+            GeneratorAnnotationKind.GENERATOR,
+            False,
+            'Generator[Annotated[int, #x], None, str]',
+        ),
+        (
+            'AsyncGenerator[Annotated[int, #x], None]',
+            GeneratorAnnotationKind.ASYNC_GENERATOR,
+            False,
+            'AsyncGenerator[Annotated[int, #x], None]',
+        ),
+        ('Iterator[int', None, True, 'Iterator[int'),
     ],
 )
 def testExtractYieldTypeFromGeneratorOrIteratorAnnotation(
@@ -291,12 +365,84 @@ def testExtractYieldTypeFromGeneratorOrIteratorAnnotation(
             GeneratorAnnotationKind.GENERATOR,
             "Literal['a', 'b', 'c']",
         ),
+        # A `#` or a `]` inside a string doesn't change how the annotation
+        # is parsed. See https://github.com/jsh9/pydoclint/issues/343
+        (
+            'Generator[int, None, Annotated[int, "#x"]]',
+            GeneratorAnnotationKind.GENERATOR,
+            'Annotated[int, #x]',
+        ),
+        (
+            "Generator[int, None, Literal['a]', 'b']]",
+            GeneratorAnnotationKind.GENERATOR,
+            "Literal['a], b]",
+        ),
+        (
+            'Generator[Annotated[int, "#x"], None, str]',
+            GeneratorAnnotationKind.GENERATOR,
+            'str',
+        ),
+        (
+            'Generator[Annotated[int, "#x"], None]',
+            GeneratorAnnotationKind.GENERATOR,
+            'None',
+        ),
+        (
+            'Generator[int, None, tuple[Annotated[int, "#x"], str]]',
+            GeneratorAnnotationKind.GENERATOR,
+            'tuple[Annotated[int, #x], str]',
+        ),
+        (
+            'AsyncGenerator[Annotated[int, "#x"], None]',
+            GeneratorAnnotationKind.ASYNC_GENERATOR,
+            'None',
+        ),
+        (  # 4 Generator args are malformed; keep full annotation.
+            'Generator[int, None, Annotated[int, "#x"], bytes]',
+            GeneratorAnnotationKind.GENERATOR,
+            'Generator[int, None, Annotated[int, #x], bytes]',
+        ),
+        (  # 3 AsyncGenerator args are malformed; keep full annotation.
+            'AsyncGenerator[int, None, Annotated[int, "#x"]]',
+            GeneratorAnnotationKind.ASYNC_GENERATOR,
+            'AsyncGenerator[int, None, Annotated[int, #x]]',
+        ),
+        # What's inside the quotes is formatted like the rest
+        (
+            'Generator[int, None, "dict[str,int]"]',
+            GeneratorAnnotationKind.GENERATOR,
+            'dict[str, int]',
+        ),
+        (
+            'Generator[int, None, tuple["int|None", str]]',
+            GeneratorAnnotationKind.GENERATOR,
+            'tuple[int | None, str]',
+        ),
+        # An annotation that has already lost its quotes can't be parsed;
+        # keep the full annotation.
+        (
+            'Generator[int, None, Annotated[int, #x]]',
+            GeneratorAnnotationKind.GENERATOR,
+            'Generator[int, None, Annotated[int, #x]]',
+        ),
+        (
+            "Generator[int, None, Literal['a], b]]",
+            GeneratorAnnotationKind.GENERATOR,
+            "Generator[int, None, Literal['a], b]]",
+        ),
+        (
+            'AsyncGenerator[Annotated[int, #x], None]',
+            GeneratorAnnotationKind.ASYNC_GENERATOR,
+            'AsyncGenerator[Annotated[int, #x], None]',
+        ),
+        (None, GeneratorAnnotationKind.GENERATOR, None),
+        (None, GeneratorAnnotationKind.ASYNC_GENERATOR, None),
     ],
 )
 def testExtractReturnTypeFromGeneratorAnnotation(
-        returnAnnoText: str,
+        returnAnnoText: str | None,
         generatorAnnotationKind: GeneratorAnnotationKind,
-        expected: str,
+        expected: str | None,
 ) -> None:
     """
     Verify Generator return extraction, including PEP 696 defaults.
@@ -334,12 +480,50 @@ def testExtractReturnTypeFromGeneratorAnnotation(
             GeneratorAnnotationKind.GENERATOR,
             'Generator[int, str, bool, bytes]',
         ),
+        (None, None, None),
+        (None, GeneratorAnnotationKind.GENERATOR, None),
+        ('Annotated[int, "#x"]', None, 'Annotated[int, #x]'),
+        (
+            'Iterator[Annotated[int, "#x"]]',
+            None,
+            'Iterator[Annotated[int, #x]]',
+        ),
+        (
+            'Generator[int, None, Annotated[int, "#x"]]',
+            GeneratorAnnotationKind.GENERATOR,
+            'Annotated[int, #x]',
+        ),
+        (
+            "Generator[int, None, Literal['a]', 'b']]",
+            GeneratorAnnotationKind.GENERATOR,
+            "Literal['a], b]",
+        ),
+        (
+            'Generator[Annotated[int, "#x"]]',
+            GeneratorAnnotationKind.GENERATOR,
+            'None',
+        ),
+        (
+            'AsyncGenerator[Annotated[int, "#x"], None]',
+            GeneratorAnnotationKind.ASYNC_GENERATOR,
+            'None',
+        ),
+        (
+            'Generator[int, None, "dict[str,int]"]',
+            GeneratorAnnotationKind.GENERATOR,
+            'dict[str, int]',
+        ),
+        (
+            'Generator[int, None, Annotated[int, "#x"], bytes]',
+            GeneratorAnnotationKind.GENERATOR,
+            'Generator[int, None, Annotated[int, #x], bytes]',
+        ),
     ],
 )
 def testGetReturnTypeToDocument(
-        returnAnnoText: str,
+        returnAnnoText: str | None,
         generatorAnnotationKind: GeneratorAnnotationKind | None,
-        expected: str,
+        expected: str | None,
 ) -> None:
     """Verify return-documentation type selection stays centralized."""
     extracted = getReturnTypeToDocument(
@@ -347,6 +531,184 @@ def testGetReturnTypeToDocument(
         generatorAnnotationKind=generatorAnnotationKind,
     )
     assert extracted == expected
+
+
+@pytest.mark.parametrize(
+    (
+        'returnAnnoText',
+        'generatorAnnotationKind',
+        'expectedAnnotation',
+        'expectedRawAnnotation',
+        'expectedDecomposed',
+    ),
+    [
+        (None, None, None, None, []),
+        ('int', None, 'int', 'int', ['int']),
+        (
+            'tuple["A", int]',
+            None,
+            'tuple[A, int]',
+            'tuple["A", int]',
+            ['A', 'int'],
+        ),
+        (
+            'Iterator[tuple[int, str]]',
+            None,
+            'Iterator[tuple[int, str]]',
+            'Iterator[tuple[int, str]]',
+            ['Iterator[tuple[int, str]]'],
+        ),
+        (None, GeneratorAnnotationKind.GENERATOR, None, None, []),
+        (
+            'Generator[int]',
+            GeneratorAnnotationKind.GENERATOR,
+            'None',
+            'None',
+            ['None'],
+        ),
+        (
+            'Generator[int, str]',
+            GeneratorAnnotationKind.GENERATOR,
+            'None',
+            'None',
+            ['None'],
+        ),
+        (
+            'AsyncGenerator[int, str]',
+            GeneratorAnnotationKind.ASYNC_GENERATOR,
+            'None',
+            'None',
+            ['None'],
+        ),
+        (
+            'Generator[int, None, bool]',
+            GeneratorAnnotationKind.GENERATOR,
+            'bool',
+            'bool',
+            ['bool'],
+        ),
+        (
+            'Generator[int, None, "MyClass"]',
+            GeneratorAnnotationKind.GENERATOR,
+            'MyClass',
+            "'MyClass'",
+            ['MyClass'],
+        ),
+        (
+            'Generator[int, None, tuple[int, str]]',
+            GeneratorAnnotationKind.GENERATOR,
+            'tuple[int, str]',
+            'tuple[int, str]',
+            ['int', 'str'],
+        ),
+        (
+            'Generator[int, None, tuple[int, ...]]',
+            GeneratorAnnotationKind.GENERATOR,
+            'tuple[int, ...]',
+            'tuple[int, ...]',
+            ['tuple[int, ...]'],
+        ),
+        (
+            'Generator[int, None, "tuple[int, str]"]',
+            GeneratorAnnotationKind.GENERATOR,
+            'tuple[int, str]',
+            "'tuple[int, str]'",
+            ['int', 'str'],
+        ),
+        (
+            'Generator[int, None, tuple["dict[str,int]", "MyClass"]]',
+            GeneratorAnnotationKind.GENERATOR,
+            'tuple[dict[str, int], MyClass]',
+            "tuple['dict[str,int]', 'MyClass']",
+            ['dict[str, int]', 'MyClass'],
+        ),
+        # A `#` or a `]` inside a string doesn't change how the annotation
+        # is parsed. See https://github.com/jsh9/pydoclint/issues/343
+        (
+            'Generator[int, None, Annotated[int, "#x"]]',
+            GeneratorAnnotationKind.GENERATOR,
+            'Annotated[int, #x]',
+            "Annotated[int, '#x']",
+            ['Annotated[int, #x]'],
+        ),
+        (
+            "Generator[int, None, Literal['a]', 'b']]",
+            GeneratorAnnotationKind.GENERATOR,
+            "Literal['a], b]",
+            "Literal['a]', 'b']",
+            ["Literal['a], b]"],
+        ),
+        (
+            "Generator[int, None, tuple[Annotated[int, '#x'], Literal['a]']]]",
+            GeneratorAnnotationKind.GENERATOR,
+            "tuple[Annotated[int, #x], Literal['a]]]",
+            "tuple[Annotated[int, '#x'], Literal['a]']]",
+            ['Annotated[int, #x]', "Literal['a]]"],
+        ),
+        (
+            'AsyncGenerator[Annotated[int, "#x"], None]',
+            GeneratorAnnotationKind.ASYNC_GENERATOR,
+            'None',
+            'None',
+            ['None'],
+        ),
+        # Malformed annotations stay whole
+        (
+            'Generator[int, str, bool, bytes]',
+            GeneratorAnnotationKind.GENERATOR,
+            'Generator[int, str, bool, bytes]',
+            'Generator[int, str, bool, bytes]',
+            ['Generator[int, str, bool, bytes]'],
+        ),
+        (
+            'Generator[int, None, Annotated[int, "#x"], bytes]',
+            GeneratorAnnotationKind.GENERATOR,
+            'Generator[int, None, Annotated[int, #x], bytes]',
+            'Generator[int, None, Annotated[int, "#x"], bytes]',
+            ['Generator[int, None, Annotated[int, #x], bytes]'],
+        ),
+        (
+            'AsyncGenerator[int, str, bool]',
+            GeneratorAnnotationKind.ASYNC_GENERATOR,
+            'AsyncGenerator[int, str, bool]',
+            'AsyncGenerator[int, str, bool]',
+            ['AsyncGenerator[int, str, bool]'],
+        ),
+        (
+            'Generator',
+            GeneratorAnnotationKind.GENERATOR,
+            'Generator',
+            'Generator',
+            ['Generator'],
+        ),
+        (
+            'Generator[int, None, Annotated[int, #x]]',
+            GeneratorAnnotationKind.GENERATOR,
+            'Generator[int, None, Annotated[int, #x]]',
+            'Generator[int, None, Annotated[int, #x]]',
+            ['Generator[int, None, Annotated[int, #x]]'],
+        ),
+    ],
+)
+def testGetReturnAnnotationToDocument(
+        returnAnnoText: str | None,
+        generatorAnnotationKind: GeneratorAnnotationKind | None,
+        expectedAnnotation: str | None,
+        expectedRawAnnotation: str | None,
+        expectedDecomposed: list[str],
+) -> None:
+    """
+    Verify the annotation that a Returns section should document: its text
+    without quotes (to compare with the docstring), its text with quotes (to
+    parse), and its elements (which numpy style can document one by one).
+    """
+    extracted = getReturnAnnotationToDocument(
+        returnAnnotation=ReturnAnnotation(returnAnnoText),
+        generatorAnnotationKind=generatorAnnotationKind,
+    )
+    assert extracted.annotation == expectedAnnotation
+    assert extracted.rawAnnotation == expectedRawAnnotation
+    assert extracted.decompose() == expectedDecomposed
 
 
 @pytest.mark.parametrize(
@@ -534,6 +896,9 @@ def testExtractAnnotationSubscriptArgsRaises(
         ('Generator[int]', 'int'),
         ('Generator[int, str]', '(int, str)'),
         ('Generator[Dict[str, int]]', 'Dict[str, int]'),
+        ('Iterator[Annotated[int, "#x"]]', "Annotated[int, '#x']"),
+        ("Iterator[Literal['a]', 'b']]", "Literal['a]', 'b']"),
+        ('Generator[int, None, "MyClass"]', "(int, None, 'MyClass')"),
     ],
 )
 def testExtractAnnotationSubscriptSlice(
@@ -550,6 +915,12 @@ def testExtractAnnotationSubscriptSlice(
     [
         ('Generator', TypeError),
         (None, TypeError),
+        ('x = 1', TypeError),
+        ('', IndexError),
+        # Without their quotes, `#x]` is a comment and `'a]` is a string
+        ('Iterator[Annotated[int, #x]]', SyntaxError),
+        ("Iterator[Literal['a], b]]", SyntaxError),
+        ('Iterator[int', SyntaxError),
     ],
 )
 def testExtractAnnotationSubscriptSliceRaises(

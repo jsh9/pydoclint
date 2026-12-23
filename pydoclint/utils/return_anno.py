@@ -3,33 +3,60 @@ from __future__ import annotations
 import ast
 import json
 
-from pydoclint.utils.generic import stripBacktickWrapper, stripQuotes
-from pydoclint.utils.unparser_custom import unparseName
+from pydoclint.utils.generic import (
+    stripBacktickWrapper,
+    stripQuotes,
+    unparseAnnotationWithoutQuotes,
+)
 
 
 def _parseAnnotationExpr(text: str) -> ast.expr | None:
-    # Unwrap outer string quotes when the whole return annotation is a string
-    # forward reference (such as `'tuple[int, str]'`).
+    """
+    Parse the text of an annotation, with its quotes still in place. If the
+    whole annotation is a forward reference (such as ``'tuple[int, str]'``),
+    parse what's inside the quotes. Return None if the text can't be parsed.
+    """
     try:
-        expr: ast.expr = ast.parse(text, mode='eval').body
-    except (SyntaxError, ValueError):
-        return None
-
-    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
-        try:
+        expr: ast.expr = ast.parse(text.strip(), mode='eval').body
+        if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
             expr = ast.parse(expr.value.strip(), mode='eval').body
-        except (SyntaxError, ValueError):
-            return None
+    except (SyntaxError, ValueError):
+        # ValueError: null bytes in the text, in Python 3.11 and older
+        return None
 
     return expr
 
 
 class ReturnAnnotation:
-    """A class to hold the return annotation in a function's signature"""
+    """
+    A class to hold the return annotation in a function's signature.
 
-    def __init__(self, annotation: str | None) -> None:
-        self._rawAnnotation: str | None = annotation
+    Use ``annotation`` (which has no quotes) to compare with the types in the
+    docstring, and ``rawAnnotation`` (which still has its quotes) to parse the
+    annotation: without the quotes, a ``#`` or a ``]`` that was inside a string
+    changes how the annotation is parsed.
+
+    Parameters
+    ----------
+    annotation : str | None
+        The return annotation. ``None`` means that there is no return
+        annotation.
+    rawAnnotation : str | None, default=None
+        The return annotation with its quotes still in place. Pass it only if
+        ``annotation`` has already lost its quotes; by default it is
+        ``annotation``.
+    """
+
+    def __init__(
+            self,
+            annotation: str | None,
+            *,
+            rawAnnotation: str | None = None,
+    ) -> None:
         self.annotation: str | None = stripQuotes(annotation)
+        self.rawAnnotation: str | None = (
+            annotation if rawAnnotation is None else rawAnnotation
+        )
 
     def __str__(self) -> str:
         return f'ReturnAnnotation(annotation={json.dumps(self.annotation)})'
@@ -56,54 +83,45 @@ class ReturnAnnotation:
             return self.putAnnotationInList()
 
         sliceExpr: ast.expr = tupleSubscript.slice
-        if isinstance(sliceExpr, ast.Constant) and sliceExpr.value is Ellipsis:
+        elts: list[ast.expr] = (
+            sliceExpr.elts if isinstance(sliceExpr, ast.Tuple) else [sliceExpr]
+        )
+        if (
+            len(elts) > 0
+            and isinstance(elts[-1], ast.Constant)
+            and elts[-1].value is Ellipsis
+        ):
+            # Such as `Tuple[int, ...]`: we don't know the tuple's length
             return self.putAnnotationInList()
 
-        if isinstance(sliceExpr, ast.Tuple):
-            elts: list[ast.expr] = sliceExpr.elts
-            if (
-                len(elts) > 0
-                and isinstance(elts[-1], ast.Constant)
-                and elts[-1].value is Ellipsis
-            ):
-                # Variadic tuple such as `Tuple[int, ...]`: length is unknown
-                return self.putAnnotationInList()
-
-            return [stripQuotes(unparseName(_)) for _ in elts]
-
-        return [stripQuotes(unparseName(sliceExpr))]
+        return [unparseAnnotationWithoutQuotes(_) for _ in elts]
 
     def _isTuple(self) -> bool:
         return self._parseTupleSubscript() is not None
 
     def _parseTupleSubscript(self) -> ast.Subscript | None:
-        if self._rawAnnotation is None:
+        if self.rawAnnotation is None:
             return None
 
-        unwrapped: str = stripBacktickWrapper(self._rawAnnotation).strip()
-        if unwrapped == '':
-            return None
-
-        expr: ast.expr | None = _parseAnnotationExpr(unwrapped)
-        if expr is None and self.annotation is not None:
-            expr = _parseAnnotationExpr(self.annotation.strip())
-
+        expr: ast.expr | None = _parseAnnotationExpr(
+            stripBacktickWrapper(self.rawAnnotation)
+        )
         if not isinstance(expr, ast.Subscript):
             return None
 
         subscriptHead: ast.expr = expr.value
         if isinstance(subscriptHead, ast.Name):
-            # Only top-level tuple/Tuple annotations are decomposed here.
-            isTupleHead: bool = subscriptHead.id in {'tuple', 'Tuple'}
+            headName: str | None = subscriptHead.id
         elif isinstance(subscriptHead, ast.Constant) and isinstance(
             subscriptHead.value, str
         ):
             # Handles stringified head such as `'tuple'[int, int, str]`
-            isTupleHead = subscriptHead.value in {'tuple', 'Tuple'}
+            headName = subscriptHead.value
         else:
-            isTupleHead = False
+            headName = None
 
-        return expr if isTupleHead else None
+        # Only top-level tuple/Tuple annotations are decomposed here.
+        return expr if headName in {'tuple', 'Tuple'} else None
 
     def putAnnotationInList(self) -> list[str]:
         """Put annotation string in a list"""

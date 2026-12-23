@@ -6,7 +6,6 @@ import ast
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from pydoclint.utils.return_anno import ReturnAnnotation
     from pydoclint.utils.return_arg import ReturnArg
     from pydoclint.utils.yield_arg import YieldArg
 
@@ -22,8 +21,10 @@ from pydoclint.utils.generic import (
     specialEqual,
     splitOuterDefault,
     stripQuotes,
+    unparseAnnotationWithoutQuotes,
 )
 from pydoclint.utils.parse_docstring import parseDocstringInGivenStyle
+from pydoclint.utils.return_anno import ReturnAnnotation
 from pydoclint.utils.return_yield_raise import GeneratorAnnotationKind
 from pydoclint.utils.special_methods import checkIsPropertyMethod
 from pydoclint.utils.unparser_custom import unparseName
@@ -37,6 +38,18 @@ SPHINX_MSG_POSTFIX: str = (
 GENERATOR_RETURN_TYPE_ARG_INDEX: int = 2
 GENERATOR_MAX_ARG_COUNT: int = GENERATOR_RETURN_TYPE_ARG_INDEX + 1
 ASYNC_GENERATOR_MAX_ARG_COUNT: int = 2
+
+# What the helpers that take a generator or iterator annotation apart raise
+# when the annotation doesn't have the shape that they expect. SyntaxError is
+# for text that can't be parsed, such as an annotation that has lost its quotes
+# around a `#` or a `]`.
+_UNINTERPRETABLE_ANNOTATION_ERRORS: tuple[type[Exception], ...] = (
+    AttributeError,
+    TypeError,
+    IndexError,
+    ValueError,
+    SyntaxError,
+)
 
 
 def checkClassAttributesAgainstClassDocstring(
@@ -1053,7 +1066,7 @@ def checkYieldTypesForViolations(
 
     extract = extractYieldTypeFromGeneratorOrIteratorAnnotation
     yieldType: str | None = extract(
-        returnAnnoText=originalReturnAnnoText,
+        returnAnnoText=originalReturnAnnotation.rawAnnotation,
         generatorAnnotationKind=generatorAnnotationKind,
         hasIteratorOrIterableAsReturnAnnotation=(
             hasIteratorOrIterableAsReturnAnnotation
@@ -1103,6 +1116,10 @@ def extractYieldTypeFromGeneratorOrIteratorAnnotation(
     The caller supplies the generator kind so this helper only chooses arity
     rules; supported annotation spellings stay owned by the AST annotation
     detectors.
+
+    ``returnAnnoText`` should be the annotation with its quotes still in place
+    (``ReturnAnnotation.rawAnnotation``), so that a ``#`` or a ``]`` inside a
+    string doesn't change how it's parsed. The extracted type has no quotes.
     """
     #
     # "Yield type" is the 0th element in a Generator
@@ -1122,21 +1139,21 @@ def extractYieldTypeFromGeneratorOrIteratorAnnotation(
                     generatorAnnotationKind=generatorAnnotationKind,
                 )
             )
-            yieldType = unparseName(annotationArgs[0])
-        except (AttributeError, TypeError, IndexError, ValueError):
-            yieldType = returnAnnoText
+            yieldType = unparseAnnotationWithoutQuotes(annotationArgs[0])
+        except _UNINTERPRETABLE_ANNOTATION_ERRORS:
+            yieldType = stripQuotes(returnAnnoText)
     elif hasIteratorOrIterableAsReturnAnnotation:
         try:
             annotationSlice: ast.expr = _extractAnnotationSubscriptSlice(
                 returnAnnoText
             )
-            yieldType = unparseName(annotationSlice)
-        except (AttributeError, TypeError, IndexError, ValueError):
-            yieldType = returnAnnoText
+            yieldType = unparseAnnotationWithoutQuotes(annotationSlice)
+        except _UNINTERPRETABLE_ANNOTATION_ERRORS:
+            yieldType = stripQuotes(returnAnnoText)
     else:
-        yieldType = returnAnnoText
+        yieldType = stripQuotes(returnAnnoText)
 
-    return stripQuotes(yieldType)
+    return yieldType
 
 
 def getReturnTypeToDocument(
@@ -1151,12 +1168,43 @@ def getReturnTypeToDocument(
     Iterator and Iterable annotations keep the original annotation because they
     do not have Generator's omitted return-type slot.
     """
-    if generatorAnnotationKind is None:
-        return returnAnnotation.annotation
-
-    return extractReturnTypeFromGeneratorAnnotation(
-        returnAnnoText=returnAnnotation.annotation,
+    return getReturnAnnotationToDocument(
+        returnAnnotation,
         generatorAnnotationKind=generatorAnnotationKind,
+    ).annotation
+
+
+def getReturnAnnotationToDocument(
+        returnAnnotation: ReturnAnnotation,
+        *,
+        generatorAnnotationKind: GeneratorAnnotationKind | None,
+) -> ReturnAnnotation:
+    """
+    Return the annotation that a Returns section should document, as a
+    ``ReturnAnnotation``: see ``getReturnTypeToDocument()``.
+
+    For generator-like annotations, the result keeps the generator return type
+    with its quotes still in place too, so that a tuple (such as the last
+    argument of ``Generator[int, None, tuple[Annotated[int, "#x"], str]]``) can
+    still be decomposed for numpy style.
+    """
+    if generatorAnnotationKind is None:
+        return returnAnnotation
+
+    try:
+        returnTypeNode: ast.expr | None = _extractGeneratorReturnTypeNode(
+            returnAnnotation.rawAnnotation,
+            generatorAnnotationKind=generatorAnnotationKind,
+        )
+    except _UNINTERPRETABLE_ANNOTATION_ERRORS:
+        return returnAnnotation
+
+    if returnTypeNode is None:
+        return ReturnAnnotation('None')
+
+    return ReturnAnnotation(
+        unparseAnnotationWithoutQuotes(returnTypeNode),
+        rawAnnotation=unparseName(returnTypeNode),
     )
 
 
@@ -1171,6 +1219,37 @@ def extractReturnTypeFromGeneratorAnnotation(
     The caller supplies the generator kind so this helper does not re-detect
     annotation kind from raw text. That keeps spelling support centralized in
     the AST annotation detectors.
+
+    ``returnAnnoText`` should be the annotation with its quotes still in place
+    (``ReturnAnnotation.rawAnnotation``), so that a ``#`` or a ``]`` inside a
+    string doesn't change how it's parsed. The extracted type has no quotes.
+    """
+    try:
+        returnTypeNode: ast.expr | None = _extractGeneratorReturnTypeNode(
+            returnAnnoText,
+            generatorAnnotationKind=generatorAnnotationKind,
+        )
+    except _UNINTERPRETABLE_ANNOTATION_ERRORS:
+        return stripQuotes(returnAnnoText)
+
+    if returnTypeNode is None:
+        return 'None'
+
+    return unparseAnnotationWithoutQuotes(returnTypeNode)
+
+
+def _extractGeneratorReturnTypeNode(
+        returnAnnoText: str | None,
+        *,
+        generatorAnnotationKind: GeneratorAnnotationKind,
+) -> ast.expr | None:
+    """
+    Extract the return type from a Generator or AsyncGenerator annotation, as
+    an AST node. ``None`` means that the return type is ``None`` without being
+    written in the annotation.
+
+    An annotation whose arguments can't be interpreted raises one of the
+    ``_UNINTERPRETABLE_ANNOTATION_ERRORS``.
     """
     #
     # "Return type" is the 2nd element in a Generator type annotation
@@ -1179,35 +1258,20 @@ def extractReturnTypeFromGeneratorAnnotation(
     # AsyncGenerator has no return type argument, so its return type is always
     # None when its arity can be interpreted.
     # https://docs.python.org/3/library/typing.html#typing.Generator
-    returnType: str | None
-
-    # AsyncGenerator has no ReturnType slot; successful arity validation means
-    # the documented return type is None.
+    generatorArgs: list[ast.expr] = (
+        _extractGeneratorOrAsyncGeneratorAnnotationArgs(
+            returnAnnoText,
+            generatorAnnotationKind=generatorAnnotationKind,
+        )
+    )
     if generatorAnnotationKind is GeneratorAnnotationKind.ASYNC_GENERATOR:
-        try:
-            _extractAsyncGeneratorAnnotationSubscriptArgs(returnAnnoText)
-        except (AttributeError, TypeError, IndexError, ValueError):
-            returnType = returnAnnoText
-        else:
-            returnType = 'None'
+        return None
 
-        return stripQuotes(returnType)
+    # Abbreviated Generator annotations default ReturnType to None.
+    if len(generatorArgs) <= GENERATOR_RETURN_TYPE_ARG_INDEX:
+        return None
 
-    try:
-        generatorArgs: list[ast.expr]
-        generatorArgs = _extractGeneratorAnnotationSubscriptArgs(
-            returnAnnoText
-        )
-        # Abbreviated Generator annotations default ReturnType to None.
-        returnType = (
-            'None'
-            if len(generatorArgs) <= GENERATOR_RETURN_TYPE_ARG_INDEX
-            else unparseName(generatorArgs[GENERATOR_RETURN_TYPE_ARG_INDEX])
-        )
-    except (AttributeError, TypeError, IndexError, ValueError):
-        returnType = returnAnnoText
-
-    return stripQuotes(returnType)
+    return generatorArgs[GENERATOR_RETURN_TYPE_ARG_INDEX]
 
 
 def _extractGeneratorOrAsyncGeneratorAnnotationArgs(
@@ -1269,7 +1333,12 @@ def _extractAnnotationSubscriptArgs(
 
 
 def _extractAnnotationSubscriptSlice(returnAnnoText: str | None) -> ast.expr:
-    """Return the slice inside a subscript annotation."""
+    """
+    Return the slice inside a subscript annotation.
+
+    An annotation without a slice raises one of the
+    ``_UNINTERPRETABLE_ANNOTATION_ERRORS``.
+    """
     if returnAnnoText is None:
         raise TypeError('Return annotation cannot be None')
 

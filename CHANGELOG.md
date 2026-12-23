@@ -13,9 +13,14 @@
   - Arguments documented in a different order, with type hints that are equal
     but written differently (such as `Dict[str, int]` and `Dict[str,int]`), no
     longer get an empty `DOC105` next to `DOC104` (#339)
-  - With `--style=numpy`, return annotations containing `#` or `]` inside a
-    string literal (such as `Annotated[int, "#x"]` and `Literal['a]', 'b']`) no
-    longer crash with `SyntaxError` (#343)
+  - Return annotations containing `#` or `]` inside a string literal (such as
+    `Annotated[int, "#x"]` and `Literal['a]', 'b']`) no longer crash with
+    `SyntaxError`: with `--style=numpy` as the return type, and in every style
+    as the yield type or the return type of a generator (such as
+    `Iterator[Annotated[int, "#x"]]`) (#343)
+  - With `--style=numpy`, a one-element tuple return annotation whose element
+    isn't a plain name (such as `tuple[list[int]]` or `tuple[int | None]`) no
+    longer crashes with `EdgeCaseError` (#345)
 - Changed
   - With `--check-arg-defaults=True`, documented defaults of function arguments
     are compared with the signature even when a type-hint option is off, and

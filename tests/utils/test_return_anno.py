@@ -43,6 +43,7 @@ from pydoclint.utils.return_anno import ReturnAnnotation
         ("'Tuple'[int]", True),
         ('"Tuple"[int, str]', True),
         ("' tuple[int, str] '", True),
+        ('  tuple[int, str]  ', True),
         ('"tuple[Annotated[int, \'#x\'], str]"', True),
         ("'int'", False),
         ("'list[int]'", False),
@@ -72,8 +73,7 @@ from pydoclint.utils.return_anno import ReturnAnnotation
         ('tuple[int, str]]', False),
         ('tuple[int str]', False),
         ('tuple[\x00]', False),
-        # Malformed, but a tuple once the quotes are stripped
-        ("tuple['int, str]", True),
+        ("tuple['int, str]", False),
         # Quotes already stripped (as from a generator's return type), so the
         # `#` starts a comment and the `]` ends the string too early
         ('Annotated[int, #x]', False),
@@ -169,6 +169,7 @@ def testIsTuple(annotation: str | None, expected: bool) -> None:
         ("'tuple[int, str]'", ['int', 'str']),
         ('"Tuple[int, str]"', ['int', 'str']),
         ("' tuple[int, str] '", ['int', 'str']),
+        ('  Tuple[int, str]  ', ['int', 'str']),
         ("'tuple'[int, str]", ['int', 'str']),
         ('"Tuple"[int]', ['int']),
         ('"tuple[\'MyClass\', int]"', ['MyClass', 'int']),
@@ -228,13 +229,31 @@ def testIsTuple(annotation: str | None, expected: bool) -> None:
         ('tuple[int, str]]', ['tuple[int, str]]']),
         ('tuple[int str]', ['tuple[int str]']),
         ('tuple[\x00]', ['tuple[\x00]']),
-        # Malformed, but a tuple once the quotes are stripped
-        ("tuple['int, str]", ['int', 'str']),
+        ("tuple['int, str]", ['tuple[int, str]']),
         # Quotes already stripped (as from a generator's return type), so the
         # annotation can't be parsed any more
         ('Annotated[int, #x]', ['Annotated[int, #x]']),
         ('tuple[Annotated[int, #x], str]', ['tuple[Annotated[int, #x], str]']),
         ("Tuple[Literal['a], b], int]", ["Tuple[Literal['a], b], int]"]),
+        # What's inside the quotes is formatted like the rest of the annotation
+        ('tuple["dict[str,int]", int]', ['dict[str, int]', 'int']),
+        (
+            'tuple["int|None", "Optional[ int ]"]',
+            ['int | None', 'Optional[int]'],
+        ),
+        ('tuple[" int ", str]', ['int', 'str']),
+        ('tuple["dict[str,int]"]', ['dict[str, int]']),
+        ('"tuple[dict[str,int],int]"', ['dict[str, int]', 'int']),
+        ('tuple[\'Literal["a"]\', int]', ["Literal['a']", 'int']),
+        ('tuple[\'Dict[str,"MyClass"]\', int]', ['Dict[str, MyClass]', 'int']),
+        (
+            'tuple[Annotated[int, "x>0"], str]',
+            ['Annotated[int, x > 0]', 'str'],
+        ),
+        # ...unless it isn't valid Python
+        ('tuple["a b", int]', ['a b', 'int']),
+        ('tuple["", int]', ['', 'int']),
+        ('tuple["dict[str,", int]', ['dict[str,', 'int']),
     ],
 )
 def testDecompose(annotation: str | None, expected: list[str]) -> None:
@@ -293,3 +312,66 @@ def testPutAnnotationInList(
 ) -> None:
     retAnno = ReturnAnnotation(annotation=annotation)
     assert retAnno.putAnnotationInList() == expected
+
+
+@pytest.mark.parametrize(
+    ('annotation', 'rawAnnotation', 'expectedRawAnnotation', 'expected'),
+    [
+        (None, None, None, []),
+        ('int', None, 'int', ['int']),
+        ('tuple[int, str]', None, 'tuple[int, str]', ['int', 'str']),
+        (
+            'tuple["MyClass", int]',
+            None,
+            'tuple["MyClass", int]',
+            [
+                'MyClass',
+                'int',
+            ],
+        ),
+        # Without `rawAnnotation`, an annotation that has already lost its
+        # quotes can't be parsed, so it can't be decomposed
+        (
+            'tuple[Annotated[int, #x], str]',
+            None,
+            'tuple[Annotated[int, #x], str]',
+            [
+                'tuple[Annotated[int, #x], str]',
+            ],
+        ),
+        (
+            'tuple[Annotated[int, #x], str]',
+            'tuple[Annotated[int, "#x"], str]',
+            'tuple[Annotated[int, "#x"], str]',
+            ['Annotated[int, #x]', 'str'],
+        ),
+        (
+            "tuple[Literal['a], b], int]",
+            "tuple[Literal['a]', 'b'], int]",
+            "tuple[Literal['a]', 'b'], int]",
+            ["Literal['a], b]", 'int'],
+        ),
+        # `rawAnnotation` is what gets decomposed
+        (
+            'tuple[int, str]',
+            'tuple[int, str, bool]',
+            'tuple[int, str, bool]',
+            [
+                'int',
+                'str',
+                'bool',
+            ],
+        ),
+        ('tuple[int, str]', 'int', 'int', ['tuple[int, str]']),
+    ],
+)
+def testRawAnnotation(
+        annotation: str | None,
+        rawAnnotation: str | None,
+        expectedRawAnnotation: str | None,
+        expected: list[str],
+) -> None:
+    retAnno = ReturnAnnotation(annotation, rawAnnotation=rawAnnotation)
+    assert retAnno.rawAnnotation == expectedRawAnnotation
+    assert retAnno.annotation == ReturnAnnotation(annotation).annotation
+    assert retAnno.decompose() == expected
