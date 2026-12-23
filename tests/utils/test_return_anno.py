@@ -34,6 +34,52 @@ from pydoclint.utils.return_anno import ReturnAnnotation
         ("Tuple[Literal['a]', 'b'], int]", True),
         ('tuple[]', False),
         ('int |', False),
+        ('tuple[()]', True),
+        ('Tuple[...]', True),
+        ('tuple[list[int]]', True),
+        ('tuple[Annotated[int, "#x"]]', True),
+        ('tuple[Annotated[int, "#x"], ...]', True),
+        # The whole annotation or only the head can be a forward reference
+        ("'Tuple'[int]", True),
+        ('"Tuple"[int, str]', True),
+        ("' tuple[int, str] '", True),
+        ('"tuple[Annotated[int, \'#x\'], str]"', True),
+        ("'int'", False),
+        ("'list[int]'", False),
+        ("'list'[int]", False),
+        ("'tuple[int, str] | None'", False),
+        ("'not valid ['", False),
+        ("''", False),
+        ("' '", False),
+        # Backticks can wrap the whole annotation
+        ('`tuple[int, str]`', True),
+        ('``tuple[int, str]``', True),
+        ('`int`', False),
+        ('``', False),
+        # Only top-level `tuple[...]`/`Tuple[...]` is a tuple
+        ('typing.Tuple[int, str]', False),
+        ('tuple', False),
+        ('Tuple', False),
+        ('list[tuple[int, str]]', False),
+        ('tuple[int, str][0]', False),
+        ('tuple[int][str, bool]', False),
+        ('tuple[int, str].count', False),
+        ('tuple[int, str],', False),
+        ('tuple[int, str] and None', False),
+        # Malformed annotations aren't tuples (and they don't raise)
+        ('tuple[int', False),
+        ('tuple[int, str', False),
+        ('tuple[int, str]]', False),
+        ('tuple[int str]', False),
+        ('tuple[\x00]', False),
+        # Malformed, but a tuple once the quotes are stripped
+        ("tuple['int, str]", True),
+        # Quotes already stripped (as from a generator's return type), so the
+        # `#` starts a comment and the `]` ends the string too early
+        ('Annotated[int, #x]', False),
+        ('tuple[Annotated[int, #x], str]', False),
+        ("Literal['a], b]", False),
+        ("Tuple[Literal['a], b], int]", False),
     ],
 )
 def testIsTuple(annotation: str | None, expected: bool) -> None:
@@ -58,8 +104,192 @@ def testIsTuple(annotation: str | None, expected: bool) -> None:
             "tuple[Annotated[int, \"#x\"], Literal['a]', 'b']]",
             ['Annotated[int, #x]', "Literal['a], b]"],
         ),
+        # Not a tuple: the annotation stays whole
+        ('', ['']),
+        ('    ', ['    ']),
+        ('tuple', ['tuple']),
+        ('"MyClass"', ['MyClass']),
+        ('Optional[Tuple[int, str]]', ['Optional[Tuple[int, str]]']),
+        ('tuple[int, str] | None', ['tuple[int, str] | None']),
+        ('typing.Tuple[int, str]', ['typing.Tuple[int, str]']),
+        ('list[tuple[int, str]]', ['list[tuple[int, str]]']),
+        ('tuple(int, str)', ['tuple(int, str)']),
+        # Tuples of unknown length stay whole
+        ('Tuple[...]', ['Tuple[...]']),
+        ('tuple[int, ...]', ['tuple[int, ...]']),
+        ('tuple["MyClass", ...]', ['tuple[MyClass, ...]']),
+        ('"tuple[int, ...]"', ['tuple[int, ...]']),
+        (
+            'tuple[Annotated[int, "#x"], ...]',
+            ['tuple[Annotated[int, #x], ...]'],
+        ),
+        ("Tuple[Literal['a]', 'b'], ...]", ["Tuple[Literal['a], b], ...]"]),
+        # An `...` elsewhere doesn't make the tuple's length unknown
+        ('tuple[Callable[..., str]]', ['Callable[..., str]']),
+        ('tuple[int, Callable[..., str]]', ['int', 'Callable[..., str]']),
+        ('tuple[Callable[..., str], int]', ['Callable[..., str]', 'int']),
+        ('tuple[tuple[int, ...], str]', ['tuple[int, ...]', 'str']),
+        ('tuple[tuple[int, ...]]', ['tuple[int, ...]']),
+        # Tuples with one element
+        ('tuple[int]', ['int']),
+        ('tuple[int,]', ['int']),
+        ('tuple[None]', ['None']),
+        ('tuple["MyClass"]', ['MyClass']),
+        ('tuple[int | None]', ['int | None']),
+        ('tuple[dict[str, int]]', ['dict[str, int]']),
+        ('tuple[a.b.MyClass]', ['a.b.MyClass']),
+        ('tuple[Annotated[int, "#x"]]', ['Annotated[int, #x]']),
+        ("tuple[Literal['a]', 'b']]", ["Literal['a], b]"]),
+        ("tuple[Literal['a', 'b']]", ["Literal['a', 'b']"]),
+        # Tuples with several elements
+        ('Tuple[()]', []),
+        ('tuple[int, str, bool]', ['int', 'str', 'bool']),
+        ('tuple[int, None]', ['int', 'None']),
+        ('tuple[int | str, bool | None]', ['int | str', 'bool | None']),
+        ('tuple[dict[str, int], list[int]]', ['dict[str, int]', 'list[int]']),
+        (
+            'tuple[Callable[[int, str], bool], int]',
+            [
+                'Callable[[int, str], bool]',
+                'int',
+            ],
+        ),
+        (
+            'tuple[tuple[int, str], tuple[bool]]',
+            [
+                'tuple[int, str]',
+                'tuple[bool]',
+            ],
+        ),
+        ('tuple[a.b.MyClass, int]', ['a.b.MyClass', 'int']),
+        ('tuple[\'MyClass\', "OtherClass"]', ['MyClass', 'OtherClass']),
+        ('tuple["dict[str, int]", int]', ['dict[str, int]', 'int']),
+        ("tuple[Literal['a', 'b'], int]", ["Literal['a', 'b']", 'int']),
+        # The whole annotation or only the head is a forward reference
+        ("'tuple[int, str]'", ['int', 'str']),
+        ('"Tuple[int, str]"', ['int', 'str']),
+        ("' tuple[int, str] '", ['int', 'str']),
+        ("'tuple'[int, str]", ['int', 'str']),
+        ('"Tuple"[int]', ['int']),
+        ('"tuple[\'MyClass\', int]"', ['MyClass', 'int']),
+        ('"tuple[()]"', []),
+        (
+            '"tuple[Annotated[int, \'#x\'], str]"',
+            [
+                'Annotated[int, #x]',
+                'str',
+            ],
+        ),
+        ("'tuple[int, str] | None'", ['tuple[int, str] | None']),
+        ("'not valid ['", ['not valid [']),
+        # Backticks wrap the whole annotation
+        ('`tuple[int, str]`', ['int', 'str']),
+        ('``tuple[int, str]``', ['int', 'str']),
+        ('`int`', ['int']),
+        # A `,`, `#`, `[` or `]` inside a string doesn't split an element
+        (
+            'tuple[Annotated[int, "a, b"], str]',
+            [
+                'Annotated[int, a, b]',
+                'str',
+            ],
+        ),
+        ("tuple[Literal['a,b', 'c'], int]", ["Literal['a,b', 'c']", 'int']),
+        ("tuple[Literal[']'], int]", ["Literal[']]", 'int']),
+        ("tuple[Literal['['], int]", ["Literal['[']", 'int']),
+        ("tuple[Literal['#'], int]", ["Literal['#']", 'int']),
+        ("tuple['#x', int]", ['#x', 'int']),
+        ('tuple[int, Annotated[str, "#x"]]', ['int', 'Annotated[str, #x]']),
+        (
+            'tuple[Annotated[int, "#x"], Annotated[str, "#y"]]',
+            [
+                'Annotated[int, #x]',
+                'Annotated[str, #y]',
+            ],
+        ),
+        (
+            'Tuple[Annotated[int, "]"], Annotated[str, "["]]',
+            [
+                'Annotated[int, ]]',
+                'Annotated[str, []',
+            ],
+        ),
+        (
+            "tuple[Annotated[Literal['a]'], 'm'], int]",
+            [
+                "Annotated[Literal['a]], m]",
+                'int',
+            ],
+        ),
+        # Malformed annotations stay whole (and they don't raise)
+        ('int |', ['int |']),
+        ('tuple[]', ['tuple[]']),
+        ('tuple[int', ['tuple[int']),
+        ('tuple[int, str]]', ['tuple[int, str]]']),
+        ('tuple[int str]', ['tuple[int str]']),
+        ('tuple[\x00]', ['tuple[\x00]']),
+        # Malformed, but a tuple once the quotes are stripped
+        ("tuple['int, str]", ['int', 'str']),
+        # Quotes already stripped (as from a generator's return type), so the
+        # annotation can't be parsed any more
+        ('Annotated[int, #x]', ['Annotated[int, #x]']),
+        ('tuple[Annotated[int, #x], str]', ['tuple[Annotated[int, #x], str]']),
+        ("Tuple[Literal['a], b], int]", ["Tuple[Literal['a], b], int]"]),
     ],
 )
 def testDecompose(annotation: str | None, expected: list[str]) -> None:
     retAnno = ReturnAnnotation(annotation=annotation)
     assert retAnno.decompose() == expected
+
+
+@pytest.mark.parametrize(
+    ('annotation', 'expected'),
+    [
+        (None, 'ReturnAnnotation(annotation=null)'),
+        ('int', 'ReturnAnnotation(annotation="int")'),
+        (
+            'Tuple["MyClass", int]',
+            'ReturnAnnotation(annotation="Tuple[MyClass, int]")',
+        ),
+        (
+            'Annotated[int, "#x"]',
+            'ReturnAnnotation(annotation="Annotated[int, #x]")',
+        ),
+        (
+            "Literal['a]', 'b']",
+            'ReturnAnnotation(annotation="Literal[\'a], b]")',
+        ),
+    ],
+)
+def testStrAndRepr(annotation: str | None, expected: str) -> None:
+    retAnno = ReturnAnnotation(annotation=annotation)
+    assert str(retAnno) == expected
+    assert repr(retAnno) == expected
+
+
+@pytest.mark.parametrize(
+    ('annotation', 'expected'),
+    [
+        (None, []),
+        ('', ['']),
+        ('int', ['int']),
+        ('"MyClass"', ['MyClass']),
+        ('`int`', ['int']),
+        ('Tuple[int, str]', ['Tuple[int, str]']),
+        ("'tuple[int, str]'", ['tuple[int, str]']),
+        ('tuple["MyClass", int]', ['tuple[MyClass, int]']),
+        ('Annotated[int, "#x"]', ['Annotated[int, #x]']),
+        ("Literal['a]', 'b']", ["Literal['a], b]"]),
+        ("Literal['a', 'b']", ["Literal['a', 'b']"]),
+        (
+            'tuple[Annotated[int, "#x"], str]',
+            ['tuple[Annotated[int, #x], str]'],
+        ),
+    ],
+)
+def testPutAnnotationInList(
+        annotation: str | None,
+        expected: list[str],
+) -> None:
+    retAnno = ReturnAnnotation(annotation=annotation)
+    assert retAnno.putAnnotationInList() == expected

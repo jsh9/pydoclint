@@ -1142,19 +1142,105 @@ def testReorderedArgsWithEqualTypeHints(style: str) -> None:
     ]
 
 
-@pytest.mark.parametrize('style', ['google', 'numpy'])
-def testQuotedSpecialCharsInReturnAnnotation(style: str) -> None:
+_DOC203_PREFIX_FORMAT = (
+    'DOC203: {} return type(s) in docstring not consistent with the return'
+    ' annotation. '
+)
+
+
+@pytest.mark.parametrize(
+    ('style', 'expected'),
+    [
+        (
+            'numpy',
+            [
+                (
+                    'Function `returnMismatchedAnnotatedHash`',
+                    "Return annotation types: ['Annotated[int, #x]'];"
+                    " docstring return section types: ['str']",
+                ),
+                (
+                    'Function `returnMismatchedLiteralBracket`',
+                    'Return annotation types: ["Literal[\'a], b]"];'
+                    " docstring return section types: ['str']",
+                ),
+                (
+                    'Function `returnDecomposedTupleWithWrongCount`',
+                    'Return annotation has 2 type(s); docstring return section'
+                    ' has 1 type(s).',
+                ),
+                (
+                    'Function `returnDecomposedTupleWithWrongType`',
+                    "Return annotation types: ['Annotated[int, #x]',"
+                    ' "Literal[\'a], b]"]; docstring return section types:'
+                    " ['Annotated[int, #x]', 'str']",
+                ),
+                (
+                    'Function `returnSingleElementTupleWithWrongType`',
+                    'Return annotation types: ["Literal[\'a], b]"];'
+                    " docstring return section types: ['str']",
+                ),
+                (
+                    'Function `returnVariadicTupleDecomposed`',
+                    'Return annotation types:'
+                    " ['tuple[Annotated[int, #x], ...]']; docstring return"
+                    " section types: ['Annotated[int, #x]']",
+                ),
+                (
+                    'Method `MyClass.returnDecomposedTuple`',
+                    "Return annotation types: ['Annotated[int, #x]',"
+                    ' "Literal[\'a], b]"]; docstring return section types:'
+                    " ['str', \"Literal['a], b]\"]",
+                ),
+            ],
+        ),
+        *[
+            (
+                style,
+                [
+                    (
+                        'Function `returnMismatchedAnnotatedHash`',
+                        "Return annotation types: ['Annotated[int, #x]'];"
+                        " docstring return section types: ['str']",
+                    ),
+                    (
+                        'Function `returnMismatchedLiteralBracket`',
+                        'Return annotation types: ["Literal[\'a], b]"];'
+                        " docstring return section types: ['str']",
+                    ),
+                    (
+                        'Function `returnMismatchedTupleWithQuotedChars`',
+                        'Return annotation types:'
+                        ' ["tuple[Literal[\'a], b], Annotated[int, #x]]"];'
+                        " docstring return section types: ['str']",
+                    ),
+                    (
+                        'Method `MyClass.returnLiteralBracket`',
+                        'Return annotation types: ["Literal[\'a], b]"];'
+                        " docstring return section types: ['int']",
+                    ),
+                ],
+            )
+            for style in ('google', 'sphinx')
+        ],
+    ],
+)
+def testQuotedSpecialCharsInReturnAnnotation(
+        style: str,
+        expected: list[tuple[str, str]],
+) -> None:
     """
     Test return annotations containing ``#`` or ``]`` inside string literals
     (such as ``Annotated[int, "#x"]`` and ``Literal['a]', 'b']``). Numpy style
     used to crash with SyntaxError after stripping quotes. See
     https://github.com/jsh9/pydoclint/issues/343.
+
+    Each expected violation is the function (or method) and the rest of its
+    DOC203 message.
     """
     fixtureDir = DATA_DIR / 'edge_cases/41_quoted_chars_in_return_anno'
     violations = _checkFile(filename=fixtureDir / f'{style}.py', style=style)
     assert list(map(str, violations)) == [
-        'DOC203: Function `returnMismatchedAnnotatedHash` return type(s) in'
-        ' docstring not consistent with the return annotation. Return'
-        " annotation types: ['Annotated[int, #x]']; docstring return section"
-        " types: ['str']",
+        _DOC203_PREFIX_FORMAT.format(funcOrMethod) + details
+        for funcOrMethod, details in expected
     ]
