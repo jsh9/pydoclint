@@ -92,6 +92,12 @@ def testCollectFuncArgs(src: str, expected: list[str]) -> None:
             'Union["MyClass", Literal["abc", "def"]]',
             'Union[MyClass, Literal["abc", "def"]]',
         ),
+        # A `]` inside quotes doesn't end the `Literal`
+        ("Literal['a]b', 'c']  # x", "Literal['a]b', 'c']  # x"),
+        ('List[Literal["a]", "b"], "C"]', 'List[Literal["a]", "b"], C]'),
+        ("Literal['it\\'s]', 'c']", "Literal['it\\'s]', 'c']"),
+        # With unbalanced quotes, the `Literal` ends at the first `]`
+        ("Literal['a], 'B'", "Literal['a], B"),
         ('Optional["MyClass"]', 'Optional[MyClass]'),
         ('Optional[MyClass]', 'Optional[MyClass]'),
         ('````', ''),
@@ -116,6 +122,10 @@ def testStripQuotes(string: str, expected: str) -> None:
         ('Hello" world\' 123', 'Hello\' world" 123', True),
         ('Hello" world\' 123', "Hello' world` 123", False),
         ('Hello" world\' 123', 'Hello\' world" 1234', False),
+        # Inline comments are ignored, but a `#` inside quotes isn't one
+        ('int  # noqa', 'int', True),
+        ("str, default='#1f77b4'", "str, default='#ff0000'", False),
+        ("str, default='#fff'  # noqa", 'str, default="#fff"', True),
     ],
 )
 def testSpecialEqual(str1: str, str2: str, expected: bool) -> None:

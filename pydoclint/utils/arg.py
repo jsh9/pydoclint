@@ -12,7 +12,7 @@ from pydoclint.utils.generic import (
     getDefaultValue,
     isDefaultOnly,
     specialEqual,
-    stripCommentsFromTypeHints,
+    stripBacktickWrapper,
     stripQuotes,
 )
 from pydoclint.utils.unparser_custom import unparseName
@@ -198,6 +198,16 @@ class Arg:
 
     @classmethod
     def _typeHintsEq(cls, hint1: str, hint2: str) -> bool:
+        # A default value alone, such as `, default=1e-05`, doesn't parse, so
+        # it would be compared as raw text (and not be equal to the same value
+        # written as `, default=0.00001`). So compare such default values with
+        # each other instead.
+        if isDefaultOnly(hint1) and isDefaultOnly(hint2):
+            return defaultValuesEqual(
+                getDefaultValue(hint1),
+                getDefaultValue(hint2),
+            )
+
         # We parse and then unparse so that cases like this can be
         # treated as equal:
         #
@@ -208,22 +218,29 @@ class Arg:
         # >>>     "def",
         # >>>     "ghi",
         # >>> ]
-        # TODO: A default-only hint such as `, default=1e-05` doesn't parse,
-        #  so it is compared as raw text, and it isn't equal to
-        #  `, default=0.00001`. Compare such defaults with
-        #  defaultValuesEqual() instead. See:
-        #  https://github.com/jsh9/pydoclint/issues/337
-        try:
-            hint1_: str = unparseName(ast.parse(stripQuotes(hint1)))
-        except SyntaxError:
-            hint1_ = hint1
+        return specialEqual(
+            cls._normalizeTypeHint(hint1),
+            cls._normalizeTypeHint(hint2),
+        )
 
-        try:
-            hint2_: str = unparseName(ast.parse(stripQuotes(hint2)))
-        except SyntaxError:
-            hint2_ = hint2
+    @classmethod
+    def _normalizeTypeHint(cls, hint: str) -> str:
+        # Quotes are removed so that a forward reference (such as `'MyClass'`)
+        # is equal to the class name itself. But that can break a string, such
+        # as the `'LIME'` in `list[str], default=['#fff', 'LIME']`, so that the
+        # hint no longer parses. In that case, parse it with its quotes.
+        normalized: str | None = cls._parseAndUnparse(stripQuotes(hint))
+        if normalized is None:
+            normalized = cls._parseAndUnparse(stripBacktickWrapper(hint))
 
-        return specialEqual(hint1_, hint2_)
+        return hint if normalized is None else normalized
+
+    @classmethod
+    def _parseAndUnparse(cls, hint: str) -> str | None:
+        try:
+            return unparseName(ast.parse(hint))
+        except SyntaxError:
+            return None
 
     @classmethod
     def _removeEscapeChar(cls, string: str) -> str:
@@ -437,21 +454,11 @@ class ArgList:
             msg = 'These 2 arg lists do not have the same arg names'
             raise EdgeCaseError(msg)
 
-        result: list[Arg] = []
-        for selfArg in self.infoList:
-            selfArgTypeHint: str = selfArg.typeHint
-            otherArgTypeHint: str = other.lookup[selfArg.name]
-
-            # Here we use unparseName(ast.parse(...)) in order to get rid of
-            # the comments at the end of type hints,
-            # such as: `int, default=42  # noqa: E501`
-            if not specialEqual(
-                stripCommentsFromTypeHints(selfArgTypeHint),
-                stripCommentsFromTypeHints(otherArgTypeHint),
-            ):
-                result.append(selfArg)
-
-        return result
+        return [
+            selfArg
+            for selfArg in self.infoList
+            if selfArg != other.get(selfArg.name)
+        ]
 
     def findArgsWithDifferentDefaults(self, other: ArgList) -> list[Arg]:
         """

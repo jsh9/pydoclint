@@ -420,7 +420,7 @@ def testRealFlake8ChecksStubFilesLikeAbstractMethods(
         (
             'sample.py',
             'literal, wrongAnnotated, wrongLiteral, customDefault',
-            'placeholder, customDefault, wrongType',
+            'customDefault, wrongType',
             ['DOC105'],
         ),
         # The positional-only argument's placeholder default is accepted too
