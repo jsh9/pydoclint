@@ -326,6 +326,20 @@ def testArg_sorting(original: set[Arg], after: list[Arg]) -> None:
         ('Literal["abc", "def"]', "Literal[\n  'abc',\n  'def',\n]", True),
         # Different defaults that start with `#` (not a comment)
         ("str, default='#1f77b4'", "str, default='#ff0000'", False),
+        # A string with an `L` (stripQuotes() can break it, so that it doesn't
+        # parse), written differently
+        (
+            "list[str], default=['#fff', 'LIME']",
+            "list[str], default=['#fff','LIME']",
+            True,
+        ),
+        (
+            "list[str], default=['#fff', 'LIME']",
+            "list[str], default=['#fff','LEMON']",
+            False,
+        ),
+        ("Annotated[str, '#a']", "Annotated[str,'#a']", True),
+        ("Annotated[str, '#a']", "Annotated[str,'#b']", False),
         # A default value alone: the values are compared, however written
         (', default=1e-05', ', default=0.00001', True),
         (', default=[1,2]', ', default=[1, 2]', True),
@@ -467,6 +481,12 @@ def testArgList_findArgsWithDifferentDefaults(
             ArgList([Arg('q', ', default="\'"')]),
             ArgList([Arg('q', ", default='\"'")]),
             ['q'],
+        ),
+        # Backticks and the quotes of a forward reference don't count
+        (
+            ArgList([Arg('a', 'int'), Arg('b', "'Foo'"), Arg('c', 'str')]),
+            ArgList([Arg('a', '`int`'), Arg('b', 'Foo'), Arg('c', 'float')]),
+            ['c'],
         ),
         # A type and a default vs a default alone are different
         (

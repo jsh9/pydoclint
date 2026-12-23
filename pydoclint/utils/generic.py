@@ -205,6 +205,22 @@ def getNodeName(node: ast.AST) -> str:
     return getattr(node, 'name', '')
 
 
+# Matches either a whole `Literal[...]` or a piece of other text. stripQuotes()
+# keeps the quotes in the former and removes them from the latter.
+#
+# A `]` inside quotes, as in `Literal['a]b', 'c']`, doesn't end the `Literal`.
+# The second alternative is for a `Literal` with unbalanced quotes, where we
+# can't tell which `]` is inside quotes. It ends at the first `]`.
+_LITERAL_OR_OTHER_PATTERN = re.compile(
+    r"""
+    Literal\[(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|[^\]'"])+\]
+    | Literal\[[^\]]+\]
+    | [^L]+
+    """,
+    re.VERBOSE | re.DOTALL,
+)
+
+
 @overload
 def stripQuotes(string: str) -> str: ...
 
@@ -224,7 +240,7 @@ def stripQuotes(string: str | None) -> str | None:
         return None
 
     string = stripBacktickWrapper(string)
-    return re.sub(r'Literal\[[^\]]+\]|[^L]+', _replacer, string)
+    return _LITERAL_OR_OTHER_PATTERN.sub(_replacer, string)
 
 
 def stripBacktickWrapper(string: str) -> str:
@@ -581,21 +597,6 @@ def isPlaceholderDefault(default: ast.expr) -> bool:
     ``Ellipsis`` doesn't.
     """
     return isinstance(default, ast.Constant) and default.value is Ellipsis
-
-
-def stripCommentsFromTypeHints(typeHint: str) -> str:
-    """
-    Strip comments from type hints to enable comparison between docstring type
-    hints and actual type hints.
-    """
-    result: str
-    try:
-        parsed = unparseName(ast.parse(typeHint))
-        result = parsed if parsed is not None else typeHint
-    except SyntaxError:
-        result = typeHint
-
-    return result
 
 
 class NameKind(Enum):

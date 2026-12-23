@@ -92,6 +92,12 @@ def testCollectFuncArgs(src: str, expected: list[str]) -> None:
             'Union["MyClass", Literal["abc", "def"]]',
             'Union[MyClass, Literal["abc", "def"]]',
         ),
+        # A `]` inside quotes doesn't end the `Literal`
+        ("Literal['a]b', 'c']  # x", "Literal['a]b', 'c']  # x"),
+        ('List[Literal["a]", "b"], "C"]', 'List[Literal["a]", "b"], C]'),
+        ("Literal['it\\'s]', 'c']", "Literal['it\\'s]', 'c']"),
+        # With unbalanced quotes, the `Literal` ends at the first `]`
+        ("Literal['a], 'B'", "Literal['a], B"),
         ('Optional["MyClass"]', 'Optional[MyClass]'),
         ('Optional[MyClass]', 'Optional[MyClass]'),
         ('````', ''),

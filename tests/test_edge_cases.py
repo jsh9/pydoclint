@@ -1163,6 +1163,13 @@ def testTypeHintComparisonEdgeCases(style: str) -> None:
     - ``oneOfTwoDefaultsWrong``: DOC105 lists only the arg whose default is
       wrong, not the one that is only written differently
 
+    Equal types and defaults that are written differently get no violation:
+
+    - ``bracketInReturnType``: a ``]`` inside quotes doesn't end a ``Literal``
+    - ``equalListDefaults``: lists of strings that differ only in spacing
+    - ``oneOfThreeTypesWrong``: DOC105 lists only the arg whose type is wrong,
+      not the ones that differ only in backticks or forward-reference quotes
+
     (DOC107/DOC110 are for the args that have no type.)
     """
     fixtureDir = DATA_DIR / 'edge_cases/40_type_hint_comparison'
@@ -1194,6 +1201,9 @@ def testTypeHintComparisonEdgeCases(style: str) -> None:
         ' consistent with the return annotation. Return annotation types:'
         " [\"Literal['#a', '#b']\"]; docstring return section types:"
         " [\"Literal['#a', '#c']\"]",
+        'DOC105: Function `oneOfThreeTypesWrong`: Argument names match, but type'
+        ' hints in these args do not match: c . (Note: docstring arg defaults'
+        ' should look like: `, default=XXX`)',
         'DOC605: Class `HashInClassAttribute`: Attribute names match, but type'
         ' hints in these attributes do not match: color  (Please read'
         ' https://jsh9.github.io/pydoclint/checking_class_attributes.html on'

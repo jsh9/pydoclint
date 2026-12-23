@@ -59,6 +59,46 @@ def hashInReturnType() -> Literal['#a', '#b']:
     return '#a'
 
 
+def bracketInReturnType() -> Literal['a]b', 'c']:
+    """
+    The documented return type is right. The `]` inside quotes doesn't end the
+    `Literal`, and the comment is ignored, so this must not get DOC203.
+
+    Returns
+    -------
+    Literal['a]b', 'c']  # noqa
+        A value.
+    """
+    return 'c'
+
+
+def equalListDefaults(colors: list[str] = ['#fff', 'LIME']) -> None:
+    """
+    The documented default is the same list, only without a space. So this must
+    not get DOC105.
+
+    Parameters
+    ----------
+    colors : list[str], default=['#fff','LIME']
+        The colors.
+    """
+
+
+def oneOfThreeTypesWrong(a: int, b: 'Foo', c: str) -> None:
+    """
+    Only the type of `c` is wrong, so DOC105 must list only `c`.
+
+    Parameters
+    ----------
+    a : `int`
+        A.
+    b : Foo
+        B.
+    c : float
+        C.
+    """
+
+
 class HashInClassAttribute:
     """
     The documented default of the class attribute is wrong. Its `#` is part of

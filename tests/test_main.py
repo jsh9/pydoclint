@@ -1439,17 +1439,15 @@ def testStubFileArgDefaults(tmp_path: Path, style: str, suffix: str) -> None:
             ' type hints in these args do not match: literal, wrongAnnotated,'
             ' wrongLiteral, customDefault . (Note: docstring arg defaults should look'
             ' like: `, default=XXX`)',
-            # `placeholder` (documented as ``int, default=...``) matches, but it's
-            # still listed: the names in these messages come from a comparison that
-            # doesn't remove backticks. This also happens on `main`.
+            # `placeholder` (documented as ``int, default=...``) matches, so it isn't
+            # listed
             'DOC605: Class `BacktickDefaults`: Attribute names match, but type hints in'
-            ' these attributes do not match: placeholder, customDefault, wrongType'
-            '  (Please read'
+            ' these attributes do not match: customDefault, wrongType  (Please read'
             ' https://jsh9.github.io/pydoclint/checking_class_attributes.html on how to'
             ' correctly document class attributes.)',
             'DOC105: Function `backtickDefaults`: Argument names match, but type hints in'
-            ' these args do not match: placeholder, customDefault, wrongType . (Note:'
-            ' docstring arg defaults should look like: `, default=XXX`)',
+            ' these args do not match: customDefault, wrongType . (Note: docstring arg'
+            ' defaults should look like: `, default=XXX`)',
             'DOC105: Function `positionalOnlyDefaults`: Argument names match, but type'
             ' hints in these args do not match: default . (Note: docstring arg defaults'
             ' should look like: `, default=XXX`)',

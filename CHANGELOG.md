@@ -13,13 +13,23 @@
   - Arguments documented in a different order, with type hints that are equal
     but written differently (such as `Dict[str, int]` and `Dict[str,int]`), no
     longer get an empty `DOC105` next to `DOC104` (#339)
-  - A `#` inside quotes in a type hint, default or return type (such as
-    `default='#fff'`) is no longer taken as the start of a comment, so a
-    mismatch after it is now reported (`DOC105`, `DOC203`, `DOC605`) (#337)
+  - A `#` inside quotes in a type hint, a default, or a `Literal` in a return
+    type (such as `default='#fff'`) is no longer taken as the start of a
+    comment, so a mismatch after it is now reported (`DOC105`, `DOC203`,
+    `DOC605`) (#337). Other quoted `#` in a return type, such as in
+    `Annotated[int, '#x']`, is not handled yet (#343)
   - A default value alone (such as `, default=0.00001`) is compared as a value.
     So the same value written differently (`, default=1e-05`) no longer gets
-    `DOC105`/`DOC605`, and these only list the arguments that really differ
+    `DOC105`/`DOC605` (#337)
+  - `DOC105`/`DOC605` only list the arguments that really differ, not those
+    that differ only in backticks or in the quotes of a forward reference
     (#337)
+  - Equal type hints or defaults that contain a string with a capital `L` and
+    are written differently (such as `['a', 'LIME']` and `['a','LIME']`) no
+    longer get a `DOC105`/`DOC605` that lists no arguments (#337)
+  - A `]` inside quotes in a `Literal` (such as `Literal['a]b', 'c']`) no
+    longer ends the `Literal` when quotes are removed for comparison. This
+    could crash the check of a return type in numpy style (#343)
 - Changed
   - With `--check-arg-defaults=True`, documented defaults of function arguments
     are compared with the signature even when a type-hint option is off, and
