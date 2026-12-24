@@ -706,6 +706,43 @@ def testEdgeCases(
     assert list(map(str, violations)) == expectedViolations
 
 
+@pytest.mark.parametrize('style', ['google', 'numpy', 'sphinx'])
+@pytest.mark.parametrize('checkYieldTypes', [True, False])
+@pytest.mark.parametrize('checkReturnTypes', [True, False])
+def testDoc405WithTypeChecksOnOrOff(
+        style: str,
+        checkYieldTypes: bool,
+        checkReturnTypes: bool,
+) -> None:
+    """
+    Test functions that yield and also return a value. Whether they get DOC405
+    depends on their return annotations, not on whether yield types or return
+    types are checked. (With ``--check-yield-types=False``, a function
+    annotated as a Generator, as DOC405 asks, used to get DOC405 too, and a
+    function annotated as an Iterator used to get DOC405 twice.)
+    """
+    fixtureDir = DATA_DIR / 'edge_cases/42_doc405_with_type_checks_off'
+    violations = _checkFile(
+        filename=fixtureDir / f'{style}.py',
+        style=style,
+        checkYieldTypes=checkYieldTypes,
+        checkReturnTypes=checkReturnTypes,
+    )
+    doc405Msg = (
+        ' has both "return" and "yield" statements. Please use'
+        ' Generator[YieldType, SendType, ReturnType] as the return type'
+        ' annotation, and put your yield type in YieldType and return type in'
+        ' ReturnType. More details in'
+        ' https://jsh9.github.io/pydoclint/notes_generator_vs_iterator.html'
+    )
+    assert list(map(str, violations)) == [
+        'DOC405: Function `iteratorWithReturnValue`' + doc405Msg,
+        'DOC201: Function `unannotatedWithReturnValue` does not have a return'
+        ' section in docstring',
+        'DOC405: Function `unannotatedWithReturnValue`' + doc405Msg,
+    ]
+
+
 @pytest.mark.parametrize('style', ['google', 'numpy'])
 @pytest.mark.parametrize(
     ('fixture', 'options', 'expectedViolations'),

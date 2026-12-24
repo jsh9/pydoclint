@@ -3,6 +3,10 @@
 ## [0.12.1] - 2026-12-24
 
 - Fixed
+  - With `--check-yield-types=False`, functions that yield and also return a
+    value no longer get an extra `DOC405` when they are annotated as a
+    `Generator` (as `DOC405` asks), an `Iterator` or an `Iterable`. They get
+    `DOC405` just as when yield types are checked
   - A default value alone (`value=3` in the signature, `value : , default=3` in
     the docstring) is no longer treated as a type hint, so it no longer hides
     `DOC106`/`DOC107`/`DOC109`/`DOC110` or causes `DOC108`/`DOC111` (#313)
