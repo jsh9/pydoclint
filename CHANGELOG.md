@@ -1,6 +1,6 @@
 # Change Log
 
-## [Unreleased]
+## [0.12.1] - 2026-12-24
 
 - Fixed
   - A default value alone (`value=3` in the signature, `value : , default=3` in
@@ -31,6 +31,8 @@
     behavior changes (#314)
   - Pinned `tox<4.67.14` in CI, because tox 4.67.14 breaks `tox-gh-actions`
     3.5.0 and every CI job on Python 3.11+ failed at startup
+- Full diff
+  - https://github.com/jsh9/pydoclint/compare/0.12.0...0.12.1
 
 ## [0.12.0] - 2026-10-28
 
