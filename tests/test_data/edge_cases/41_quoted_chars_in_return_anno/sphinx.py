@@ -283,3 +283,241 @@ def yieldAndReturnWholeTuple() -> Generator[
     """
     yield 1
     return 1, 'a'
+
+
+# The functions below have no violations. Each of them has another kind of
+# string in its return annotation.
+
+
+def returnOpeningBracket() -> Annotated[int, '[']:
+    """
+    Return a value. Its type has an opening bracket in a string.
+
+    :return: A value.
+    :rtype: Annotated[int, '[']
+    """
+    return 1
+
+
+def returnParenthesis() -> Annotated[int, ')']:
+    """
+    Return a value. Its type has a closing parenthesis in a string.
+
+    :return: A value.
+    :rtype: Annotated[int, ')']
+    """
+    return 1
+
+
+def returnHashInTheMiddle() -> Annotated[int, 'a # b']:
+    """
+    Return a value. Its type has a hash between words in a string.
+
+    :return: A value.
+    :rtype: Annotated[int, 'a # b']
+    """
+    return 1
+
+
+def returnHashNextToBracket() -> Literal['#]', ']#']:
+    """
+    Return a value. Its type has a hash next to a bracket in a string.
+
+    :return: A value.
+    :rtype: Literal['#]', ']#']
+    """
+    return 1
+
+
+def returnQuoteAndBracket() -> Literal["it's]"]:
+    """
+    Return a value. Its type has a quote and a bracket in a string.
+
+    :return: A value.
+    :rtype: Literal["it's]"]
+    """
+    return 1
+
+
+def returnBackslash() -> Annotated[int, '\\']:
+    r"""
+    Return a value. Its type has a backslash in a string.
+
+    :return: A value.
+    :rtype: Annotated[int, '\\']
+    """
+    return 1
+
+
+def returnNonAscii() -> Annotated[int, 'é 🎉']:
+    """
+    Return a value. Its type has non-ASCII characters in a string.
+
+    :return: A value.
+    :rtype: Annotated[int, 'é 🎉']
+    """
+    return 1
+
+
+def returnStringInCall() -> Annotated[int, dict(title='a]')]:
+    """
+    Return a value. Its type has a bracket in a string in a call.
+
+    :return: A value.
+    :rtype: Annotated[int, dict(title='a]')]
+    """
+    return 1
+
+
+def yieldClosingBracket() -> Iterator[Annotated[int, ']']]:
+    """
+    Yield a value. Its type has a closing bracket in a string.
+
+    :yield: A value.
+    :ytype: Annotated[int, ]]
+    """
+    yield 1
+
+
+def yieldBrace() -> Iterator[Annotated[int, '{']]:
+    """
+    Yield a value. Its type has an opening brace in a string.
+
+    :yield: A value.
+    :ytype: Annotated[int, {]
+    """
+    yield 1
+
+
+def yieldDoubleQuotes() -> Iterator[Annotated[int, 'say "hi"']]:
+    """
+    Yield a value. Its type has double quotes in a string.
+
+    :yield: A value.
+    :ytype: Annotated[int, say hi]
+    """
+    yield 1
+
+
+def yieldSeveralWords() -> Iterator[Annotated[int, 'at least one']]:
+    """
+    Yield a value. Its type has several words in a string.
+
+    :yield: A value.
+    :ytype: Annotated[int, at least one]
+    """
+    yield 1
+
+
+def yieldKeyword() -> Iterator[Annotated[int, 'return']]:
+    """
+    Yield a value. Its type has a Python keyword in a string.
+
+    :yield: A value.
+    :ytype: Annotated[int, return]
+    """
+    yield 1
+
+
+def yieldBytes() -> Iterator[Annotated[int, b'#]']]:
+    """
+    Yield a value. Its type has a hash and a bracket in a bytes literal.
+
+    :yield: A value.
+    :ytype: Annotated[int, b#]]
+    """
+    yield 1
+
+
+def yieldAndReturnLineBreak() -> Generator[int, None, Annotated[int, 'a\nb']]:
+    r"""
+    Yield and return a value. Its type has a line break in a string.
+
+    :yield: A value.
+    :ytype: int
+    :return: A value.
+    :rtype: Annotated[int, 'a\nb']
+    """
+    yield 1
+    return 1
+
+
+def yieldAndReturnEmptyString() -> Generator[int, None, Literal['', ']']]:
+    """
+    Yield and return a value. Its type has an empty string.
+
+    :yield: A value.
+    :ytype: int
+    :return: A value.
+    :rtype: Literal['', ']']
+    """
+    yield 1
+    return 1
+
+
+def yieldAndReturnTripleQuotes() -> Generator[
+    int,
+    None,
+    Annotated[int, "'''#"],
+]:
+    """
+    Yield and return a value. Its type has three quotes and a hash in a string.
+
+    :yield: A value.
+    :ytype: int
+    :return: A value.
+    :rtype: Annotated[int, "'''#"]
+    """
+    yield 1
+    return 1
+
+
+def yieldAndReturnJoinedStrings() -> Generator[
+    int,
+    None,
+    Annotated[int, 'a' '#b'],
+]:
+    """
+    Yield and return a value. Its type has a hash in two joined strings.
+
+    :yield: A value.
+    :ytype: int
+    :return: A value.
+    :rtype: Annotated[int, 'a' '#b']
+    """
+    yield 1
+    return 1
+
+
+def yieldAndReturnUnfinishedType() -> Generator[
+    int,
+    None,
+    Annotated[int, 'tuple[int'],
+]:
+    """
+    Yield and return a value. Its type has an unfinished type in a string.
+
+    :yield: A value.
+    :ytype: int
+    :return: A value.
+    :rtype: Annotated[int, 'tuple[int']
+    """
+    yield 1
+    return 1
+
+
+def yieldAndReturnDefaultValue() -> Generator[
+    int,
+    None,
+    Annotated[int, '#, default=3'],
+]:
+    """
+    Yield and return a value. Its type has a default value in a string.
+
+    :yield: A value.
+    :ytype: int
+    :return: A value.
+    :rtype: Annotated[int, '#, default=3']
+    """
+    yield 1
+    return 1
