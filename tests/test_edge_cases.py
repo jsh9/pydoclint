@@ -1142,169 +1142,235 @@ def testReorderedArgsWithEqualTypeHints(style: str) -> None:
     ]
 
 
-def _doc203(funcOrMethod: str, details: str) -> str:
-    return (
-        f'DOC203: {funcOrMethod} return type(s) in docstring not consistent'
-        f' with the return annotation. {details}'
-    )
-
-
-def _doc402(funcOrMethod: str) -> str:
-    return (
-        f'DOC402: {funcOrMethod} has "yield" statements, but the docstring'
-        ' does not have a "Yields" section'
-    )
-
-
-def _doc404(funcOrMethod: str, details: str) -> str:
-    return (
-        f'DOC404: {funcOrMethod} yield type(s) in docstring not consistent'
-        f' with the return annotation. {details}'
-    )
-
-
-def _doc404ForTypes(
-        funcOrMethod: str,
-        yieldType: str,
-        docstringType: str,
-) -> str:
-    return _doc404(
-        funcOrMethod,
-        'The yield type (the 0th arg in Generator[...]/Iterator[...]):'
-        f' {yieldType}; docstring "yields" section types: {docstringType}',
-    )
-
-
-def _doc404ForNoYieldsSection(funcOrMethod: str) -> str:
-    return _doc404(
-        funcOrMethod,
-        'Return annotation exists, but docstring "yields" section does not'
-        ' exist or has 0 type(s).',
-    )
-
-
-# In all 3 styles
-_QUOTED_CHARS_YIELD_VIOLATIONS: list[str] = [
-    _doc404ForTypes(
-        'Function `yieldAnnotatedHashWithQuotes`',
-        yieldType='Annotated[int, #x]',
-        docstringType="Annotated[int, '#x']",
-    ),
-    _doc402('Function `yieldWithoutYieldsSection`'),
-    _doc404ForNoYieldsSection('Function `yieldWithoutYieldsSection`'),
-    _doc402('Function `asyncYieldWithoutYieldsSection`'),
-    _doc404ForNoYieldsSection('Function `asyncYieldWithoutYieldsSection`'),
-    _doc404ForTypes(
-        'Function `yieldMismatchedAnnotatedHash`',
-        yieldType='Annotated[int, #x]',
-        docstringType='str',
-    ),
-    _doc404ForTypes(
-        'Function `yieldMismatchedLiteralBracket`',
-        yieldType="Literal['a], b]",
-        docstringType='str',
-    ),
-    _doc404ForTypes(
-        'Function `asyncYieldMismatchedLiteralBracket`',
-        yieldType="Literal['a], b]",
-        docstringType='int',
-    ),
-    _doc203(
-        'Function `yieldAndReturnMismatchedLiteralBracket`',
-        'Return annotation types: ["Literal[\'a], b]"]; docstring return'
-        " section types: ['str']",
-    ),
-]
-
-_QUOTED_CHARS_NUMPY_VIOLATIONS: list[str] = [
-    _doc203(
-        'Function `returnMismatchedAnnotatedHash`',
-        "Return annotation types: ['Annotated[int, #x]']; docstring return"
-        " section types: ['str']",
-    ),
-    _doc203(
-        'Function `returnMismatchedLiteralBracket`',
-        'Return annotation types: ["Literal[\'a], b]"]; docstring return'
-        " section types: ['str']",
-    ),
-    _doc203(
-        'Function `returnDecomposedTupleWithWrongCount`',
-        'Return annotation has 2 type(s); docstring return section has 1'
-        ' type(s).',
-    ),
-    _doc203(
-        'Function `returnDecomposedTupleWithWrongType`',
-        "Return annotation types: ['Annotated[int, #x]',"
-        ' "Literal[\'a], b]"]; docstring return section types:'
-        " ['Annotated[int, #x]', 'str']",
-    ),
-    _doc203(
-        'Function `returnSingleElementTupleWithWrongType`',
-        'Return annotation types: ["Literal[\'a], b]"]; docstring return'
-        " section types: ['str']",
-    ),
-    _doc203(
-        'Function `returnVariadicTupleDecomposed`',
-        "Return annotation types: ['tuple[Annotated[int, #x], ...]'];"
-        " docstring return section types: ['Annotated[int, #x]']",
-    ),
-    _doc203(
-        'Method `MyClass.returnDecomposedTuple`',
-        "Return annotation types: ['Annotated[int, #x]',"
-        ' "Literal[\'a], b]"]; docstring return section types:'
-        " ['str', \"Literal['a], b]\"]",
-    ),
-    *_QUOTED_CHARS_YIELD_VIOLATIONS,
-    _doc203(
-        'Function `yieldAndReturnDecomposedTupleWithWrongType`',
-        "Return annotation types: ['Annotated[int, #x]',"
-        ' "Literal[\'a], b]"]; docstring return section types:'
-        " ['Annotated[int, #x]', 'str']",
-    ),
-    _doc203(
-        'Function `yieldAndReturnDecomposedTupleWithWrongCount`',
-        'Return annotation has 2 type(s); docstring return section has 1'
-        ' type(s).',
-    ),
-]
-
-_QUOTED_CHARS_GOOGLE_OR_SPHINX_VIOLATIONS: list[str] = [
-    _doc203(
-        'Function `returnMismatchedAnnotatedHash`',
-        "Return annotation types: ['Annotated[int, #x]']; docstring return"
-        " section types: ['str']",
-    ),
-    _doc203(
-        'Function `returnMismatchedLiteralBracket`',
-        'Return annotation types: ["Literal[\'a], b]"]; docstring return'
-        " section types: ['str']",
-    ),
-    _doc203(
-        'Function `returnMismatchedTupleWithQuotedChars`',
-        'Return annotation types:'
-        ' ["tuple[Literal[\'a], b], Annotated[int, #x]]"]; docstring return'
-        " section types: ['str']",
-    ),
-    _doc203(
-        'Method `MyClass.returnLiteralBracket`',
-        'Return annotation types: ["Literal[\'a], b]"]; docstring return'
-        " section types: ['int']",
-    ),
-    *_QUOTED_CHARS_YIELD_VIOLATIONS,
-]
-
-
 @pytest.mark.parametrize(
-    ('style', 'expected'),
+    ('style', 'expectedViolations'),
     [
-        ('numpy', _QUOTED_CHARS_NUMPY_VIOLATIONS),
-        ('google', _QUOTED_CHARS_GOOGLE_OR_SPHINX_VIOLATIONS),
-        ('sphinx', _QUOTED_CHARS_GOOGLE_OR_SPHINX_VIOLATIONS),
+        (
+            'numpy',
+            [
+                'DOC203: Function `returnMismatchedAnnotatedHash` return'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation types:'
+                " ['Annotated[int, #x]']; docstring return section types:"
+                " ['str']",
+                'DOC203: Function `returnMismatchedLiteralBracket` return'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation types:'
+                ' ["Literal[\'a], b]"]; docstring return section types:'
+                " ['str']",
+                'DOC203: Function `returnDecomposedTupleWithWrongCount`'
+                ' return type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation has 2 type(s); docstring'
+                ' return section has 1 type(s).',
+                'DOC203: Function `returnDecomposedTupleWithWrongType` return'
+                ' type(s) in docstring not consistent with the return'
+                " annotation. Return annotation types: ['Annotated[int, #x]',"
+                ' "Literal[\'a], b]"]; docstring return section types:'
+                " ['Annotated[int, #x]', 'str']",
+                'DOC203: Function `returnSingleElementTupleWithWrongType`'
+                ' return type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation types:'
+                ' ["Literal[\'a], b]"]; docstring return section types:'
+                " ['str']",
+                'DOC203: Function `returnVariadicTupleDecomposed` return'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation types:'
+                " ['tuple[Annotated[int, #x], ...]']; docstring return"
+                " section types: ['Annotated[int, #x]']",
+                'DOC203: Method `MyClass.returnDecomposedTuple` return'
+                ' type(s) in docstring not consistent with the return'
+                " annotation. Return annotation types: ['Annotated[int, #x]',"
+                ' "Literal[\'a], b]"]; docstring return section types:'
+                " ['str',"
+                ' "Literal[\'a], b]"]',
+                'DOC404: Function `yieldAnnotatedHashWithQuotes` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. The yield type (the 0th arg in'
+                ' Generator[...]/Iterator[...]): Annotated[int, #x];'
+                ' docstring "yields" section types:'
+                " Annotated[int, '#x']",
+                'DOC402: Function `yieldWithoutYieldsSection` has "yield"'
+                ' statements, but the docstring does not have a "Yields"'
+                ' section',
+                'DOC404: Function `yieldWithoutYieldsSection` yield type(s)'
+                ' in docstring not consistent with the return annotation.'
+                ' Return annotation exists, but docstring "yields" section'
+                ' does not exist or has 0 type(s).',
+                'DOC402: Function `asyncYieldWithoutYieldsSection` has'
+                ' "yield" statements, but the docstring does not have a'
+                ' "Yields" section',
+                'DOC404: Function `asyncYieldWithoutYieldsSection` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation exists, but docstring'
+                ' "yields" section does not exist or has 0 type(s).',
+                'DOC404: Function `yieldMismatchedAnnotatedHash` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. The yield type (the 0th arg in'
+                ' Generator[...]/Iterator[...]): Annotated[int, #x];'
+                ' docstring "yields" section types: str',
+                'DOC404: Function `yieldMismatchedLiteralBracket` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. The yield type (the 0th arg in'
+                " Generator[...]/Iterator[...]): Literal['a], b]; docstring"
+                ' "yields" section types: str',
+                'DOC404: Function `asyncYieldMismatchedLiteralBracket` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. The yield type (the 0th arg in'
+                " Generator[...]/Iterator[...]): Literal['a], b]; docstring"
+                ' "yields" section types: int',
+                'DOC203: Function `yieldAndReturnMismatchedLiteralBracket`'
+                ' return type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation types:'
+                ' ["Literal[\'a], b]"]; docstring return section types:'
+                " ['str']",
+                'DOC203: Function'
+                ' `yieldAndReturnDecomposedTupleWithWrongType` return type(s)'
+                ' in docstring not consistent with the return annotation.'
+                " Return annotation types: ['Annotated[int, #x]',"
+                ' "Literal[\'a], b]"]; docstring return section types:'
+                " ['Annotated[int, #x]', 'str']",
+                'DOC203: Function'
+                ' `yieldAndReturnDecomposedTupleWithWrongCount` return'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation has 2 type(s); docstring'
+                ' return section has 1 type(s).',
+            ],
+        ),
+        (
+            'google',
+            [
+                'DOC203: Function `returnMismatchedAnnotatedHash` return'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation types:'
+                " ['Annotated[int, #x]']; docstring return section types:"
+                " ['str']",
+                'DOC203: Function `returnMismatchedLiteralBracket` return'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation types:'
+                ' ["Literal[\'a], b]"]; docstring return section types:'
+                " ['str']",
+                'DOC203: Function `returnMismatchedTupleWithQuotedChars`'
+                ' return type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation types:'
+                ' ["tuple[Literal[\'a], b], Annotated[int, #x]]"]; docstring'
+                " return section types: ['str']",
+                'DOC203: Method `MyClass.returnLiteralBracket` return type(s)'
+                ' in docstring not consistent with the return annotation.'
+                ' Return annotation types:'
+                ' ["Literal[\'a], b]"]; docstring return section types:'
+                " ['int']",
+                'DOC404: Function `yieldAnnotatedHashWithQuotes` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. The yield type (the 0th arg in'
+                ' Generator[...]/Iterator[...]): Annotated[int, #x];'
+                ' docstring "yields" section types:'
+                " Annotated[int, '#x']",
+                'DOC402: Function `yieldWithoutYieldsSection` has "yield"'
+                ' statements, but the docstring does not have a "Yields"'
+                ' section',
+                'DOC404: Function `yieldWithoutYieldsSection` yield type(s)'
+                ' in docstring not consistent with the return annotation.'
+                ' Return annotation exists, but docstring "yields" section'
+                ' does not exist or has 0 type(s).',
+                'DOC402: Function `asyncYieldWithoutYieldsSection` has'
+                ' "yield" statements, but the docstring does not have a'
+                ' "Yields" section',
+                'DOC404: Function `asyncYieldWithoutYieldsSection` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation exists, but docstring'
+                ' "yields" section does not exist or has 0 type(s).',
+                'DOC404: Function `yieldMismatchedAnnotatedHash` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. The yield type (the 0th arg in'
+                ' Generator[...]/Iterator[...]): Annotated[int, #x];'
+                ' docstring "yields" section types: str',
+                'DOC404: Function `yieldMismatchedLiteralBracket` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. The yield type (the 0th arg in'
+                " Generator[...]/Iterator[...]): Literal['a], b]; docstring"
+                ' "yields" section types: str',
+                'DOC404: Function `asyncYieldMismatchedLiteralBracket` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. The yield type (the 0th arg in'
+                " Generator[...]/Iterator[...]): Literal['a], b]; docstring"
+                ' "yields" section types: int',
+                'DOC203: Function `yieldAndReturnMismatchedLiteralBracket`'
+                ' return type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation types:'
+                ' ["Literal[\'a], b]"]; docstring return section types:'
+                " ['str']",
+            ],
+        ),
+        (
+            'sphinx',
+            [
+                'DOC203: Function `returnMismatchedAnnotatedHash` return'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation types:'
+                " ['Annotated[int, #x]']; docstring return section types:"
+                " ['str']",
+                'DOC203: Function `returnMismatchedLiteralBracket` return'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation types:'
+                ' ["Literal[\'a], b]"]; docstring return section types:'
+                " ['str']",
+                'DOC203: Function `returnMismatchedTupleWithQuotedChars`'
+                ' return type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation types:'
+                ' ["tuple[Literal[\'a], b], Annotated[int, #x]]"]; docstring'
+                " return section types: ['str']",
+                'DOC203: Method `MyClass.returnLiteralBracket` return type(s)'
+                ' in docstring not consistent with the return annotation.'
+                ' Return annotation types:'
+                ' ["Literal[\'a], b]"]; docstring return section types:'
+                " ['int']",
+                'DOC404: Function `yieldAnnotatedHashWithQuotes` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. The yield type (the 0th arg in'
+                ' Generator[...]/Iterator[...]): Annotated[int, #x];'
+                ' docstring "yields" section types:'
+                " Annotated[int, '#x']",
+                'DOC402: Function `yieldWithoutYieldsSection` has "yield"'
+                ' statements, but the docstring does not have a "Yields"'
+                ' section',
+                'DOC404: Function `yieldWithoutYieldsSection` yield type(s)'
+                ' in docstring not consistent with the return annotation.'
+                ' Return annotation exists, but docstring "yields" section'
+                ' does not exist or has 0 type(s).',
+                'DOC402: Function `asyncYieldWithoutYieldsSection` has'
+                ' "yield" statements, but the docstring does not have a'
+                ' "Yields" section',
+                'DOC404: Function `asyncYieldWithoutYieldsSection` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation exists, but docstring'
+                ' "yields" section does not exist or has 0 type(s).',
+                'DOC404: Function `yieldMismatchedAnnotatedHash` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. The yield type (the 0th arg in'
+                ' Generator[...]/Iterator[...]): Annotated[int, #x];'
+                ' docstring "yields" section types: str',
+                'DOC404: Function `yieldMismatchedLiteralBracket` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. The yield type (the 0th arg in'
+                " Generator[...]/Iterator[...]): Literal['a], b]; docstring"
+                ' "yields" section types: str',
+                'DOC404: Function `asyncYieldMismatchedLiteralBracket` yield'
+                ' type(s) in docstring not consistent with the return'
+                ' annotation. The yield type (the 0th arg in'
+                " Generator[...]/Iterator[...]): Literal['a], b]; docstring"
+                ' "yields" section types: int',
+                'DOC203: Function `yieldAndReturnMismatchedLiteralBracket`'
+                ' return type(s) in docstring not consistent with the return'
+                ' annotation. Return annotation types:'
+                ' ["Literal[\'a], b]"]; docstring return section types:'
+                " ['str']",
+            ],
+        ),
     ],
 )
 def testQuotedSpecialCharsInReturnAnnotation(
         style: str,
-        expected: list[str],
+        expectedViolations: list[str],
 ) -> None:
     """
     Test return annotations containing ``#`` or ``]`` inside string literals
@@ -1315,4 +1381,4 @@ def testQuotedSpecialCharsInReturnAnnotation(
     """
     fixtureDir = DATA_DIR / 'edge_cases/41_quoted_chars_in_return_anno'
     violations = _checkFile(filename=fixtureDir / f'{style}.py', style=style)
-    assert list(map(str, violations)) == expected
+    assert list(map(str, violations)) == expectedViolations
