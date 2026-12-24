@@ -22,7 +22,6 @@ from pydoclint.utils.visitor_helper import (
     addStarsToDocstringArgsWhenApplicable,
     checkNameOrderAndTypeHintsOfDocArgsAgainstCodeArgs,
     extractClassAttributesFromNode,
-    extractReturnTypeFromGeneratorAnnotation,
     extractYieldTypeFromGeneratorOrIteratorAnnotation,
     getDocumentedAndCodeClassArgLists,
     getReturnAnnotationToDocument,
@@ -287,6 +286,19 @@ def testExtractYieldTypeFromGeneratorOrIteratorAnnotation(
 @pytest.mark.parametrize(
     ('returnAnnoText', 'generatorAnnotationKind', 'expected'),
     [
+        ('Iterator[int]', None, 'Iterator[int]'),
+        (None, None, None),
+        ('Annotated[int, "#x"]', None, 'Annotated[int, #x]'),
+        (
+            'Iterator[Annotated[int, "#x"]]',
+            None,
+            'Iterator[Annotated[int, #x]]',
+        ),
+        (
+            'Generator[Annotated[int, "#x"]]',
+            GeneratorAnnotationKind.GENERATOR,
+            'None',
+        ),
         ('Generator', GeneratorAnnotationKind.GENERATOR, 'Generator'),
         ('Generator[int]', GeneratorAnnotationKind.GENERATOR, 'None'),
         ('Generator[int, str]', GeneratorAnnotationKind.GENERATOR, 'None'),
@@ -439,93 +451,20 @@ def testExtractYieldTypeFromGeneratorOrIteratorAnnotation(
         (None, GeneratorAnnotationKind.ASYNC_GENERATOR, None),
     ],
 )
-def testExtractReturnTypeFromGeneratorAnnotation(
-        returnAnnoText: str | None,
-        generatorAnnotationKind: GeneratorAnnotationKind,
-        expected: str | None,
-) -> None:
-    """
-    Verify Generator return extraction, including PEP 696 defaults.
-
-    The two-argument case is necessary because its second arg is SendType, not
-    ReturnType, so pydoclint must compare returns against the default None.
-    AsyncGenerator cases pass the kind flag explicitly so return extraction
-    does not infer annotation kind from raw strings.
-    """
-    extracted = extractReturnTypeFromGeneratorAnnotation(
-        returnAnnoText,
-        generatorAnnotationKind=generatorAnnotationKind,
-    )
-    assert extracted == expected
-
-
-@pytest.mark.parametrize(
-    ('returnAnnoText', 'generatorAnnotationKind', 'expected'),
-    [
-        ('Iterator[int]', None, 'Iterator[int]'),
-        ('Generator[int]', GeneratorAnnotationKind.GENERATOR, 'None'),
-        ('Generator[int, str]', GeneratorAnnotationKind.GENERATOR, 'None'),
-        (
-            'Generator[int, str, bool]',
-            GeneratorAnnotationKind.GENERATOR,
-            'bool',
-        ),
-        (
-            'AsyncGenerator[int, str]',
-            GeneratorAnnotationKind.ASYNC_GENERATOR,
-            'None',
-        ),
-        (
-            'Generator[int, str, bool, bytes]',
-            GeneratorAnnotationKind.GENERATOR,
-            'Generator[int, str, bool, bytes]',
-        ),
-        (None, None, None),
-        (None, GeneratorAnnotationKind.GENERATOR, None),
-        ('Annotated[int, "#x"]', None, 'Annotated[int, #x]'),
-        (
-            'Iterator[Annotated[int, "#x"]]',
-            None,
-            'Iterator[Annotated[int, #x]]',
-        ),
-        (
-            'Generator[int, None, Annotated[int, "#x"]]',
-            GeneratorAnnotationKind.GENERATOR,
-            'Annotated[int, #x]',
-        ),
-        (
-            "Generator[int, None, Literal['a]', 'b']]",
-            GeneratorAnnotationKind.GENERATOR,
-            "Literal['a], b]",
-        ),
-        (
-            'Generator[Annotated[int, "#x"]]',
-            GeneratorAnnotationKind.GENERATOR,
-            'None',
-        ),
-        (
-            'AsyncGenerator[Annotated[int, "#x"], None]',
-            GeneratorAnnotationKind.ASYNC_GENERATOR,
-            'None',
-        ),
-        (
-            'Generator[int, None, "dict[str,int]"]',
-            GeneratorAnnotationKind.GENERATOR,
-            'dict[str, int]',
-        ),
-        (
-            'Generator[int, None, Annotated[int, "#x"], bytes]',
-            GeneratorAnnotationKind.GENERATOR,
-            'Generator[int, None, Annotated[int, #x], bytes]',
-        ),
-    ],
-)
 def testGetReturnTypeToDocument(
         returnAnnoText: str | None,
         generatorAnnotationKind: GeneratorAnnotationKind | None,
         expected: str | None,
 ) -> None:
-    """Verify return-documentation type selection stays centralized."""
+    """
+    Verify return-documentation type selection stays centralized, including the
+    PEP 696 defaults of Generator.
+
+    The two-argument Generator case is necessary because its second arg is
+    SendType, not ReturnType, so pydoclint must compare returns against the
+    default None. The generator kind is passed explicitly so that it isn't
+    inferred from raw strings.
+    """
     extracted = getReturnTypeToDocument(
         returnAnnotation=ReturnAnnotation(returnAnnoText),
         generatorAnnotationKind=generatorAnnotationKind,

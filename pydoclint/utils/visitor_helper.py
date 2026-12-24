@@ -1208,36 +1208,6 @@ def getReturnAnnotationToDocument(
     )
 
 
-def extractReturnTypeFromGeneratorAnnotation(
-        returnAnnoText: str | None,
-        *,
-        generatorAnnotationKind: GeneratorAnnotationKind,
-) -> str | None:
-    """
-    Extract return type from Generator and AsyncGenerator annotations.
-
-    The caller supplies the generator kind so this helper does not re-detect
-    annotation kind from raw text. That keeps spelling support centralized in
-    the AST annotation detectors.
-
-    ``returnAnnoText`` should be the annotation with its quotes still in place
-    (``ReturnAnnotation.rawAnnotation``), so that a ``#`` or a ``]`` inside a
-    string doesn't change how it's parsed. The extracted type has no quotes.
-    """
-    try:
-        returnTypeNode: ast.expr | None = _extractGeneratorReturnTypeNode(
-            returnAnnoText,
-            generatorAnnotationKind=generatorAnnotationKind,
-        )
-    except _UNINTERPRETABLE_ANNOTATION_ERRORS:
-        return stripQuotes(returnAnnoText)
-
-    if returnTypeNode is None:
-        return 'None'
-
-    return unparseAnnotationWithoutQuotes(returnTypeNode)
-
-
 def _extractGeneratorReturnTypeNode(
         returnAnnoText: str | None,
         *,
