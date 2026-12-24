@@ -227,6 +227,28 @@ def stripQuotes(string: str | None) -> str | None:
     return re.sub(r'Literal\[[^\]]+\]|[^L]+', _replacer, string)
 
 
+def unparseAnnotationWithoutQuotes(node: ast.expr) -> str:
+    """
+    Unparse a type annotation (or a part of one) into text without quotes, to
+    compare with the types in the docstring.
+
+    Parse the annotation first, with its quotes still in place, and then pass
+    its nodes here. If the quotes are stripped first, a ``#`` or a ``]`` that
+    was inside a string changes how the annotation is parsed.
+
+    What was inside the quotes is formatted like the rest of the annotation, if
+    it's valid Python: ``"dict[str,int]"`` becomes ``dict[str, int]``.
+    """
+    withoutQuotes: str = stripQuotes(unparseName(node))
+    try:
+        reparsed: ast.AST = ast.parse(withoutQuotes.strip(), mode='eval')
+    except (SyntaxError, ValueError):
+        # Not valid Python without the quotes, such as `Annotated[int, #x]`
+        return withoutQuotes
+
+    return unparseName(reparsed)
+
+
 def stripBacktickWrapper(string: str) -> str:
     """
     Strip backticks (`) or double backticks (``) that wrap the whole string,

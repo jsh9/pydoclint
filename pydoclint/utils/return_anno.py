@@ -3,18 +3,60 @@ from __future__ import annotations
 import ast
 import json
 
-from pydoclint.utils.edge_case_error import EdgeCaseError
-from pydoclint.utils.generic import stripQuotes
-from pydoclint.utils.unparser_custom import unparseName
+from pydoclint.utils.generic import (
+    stripBacktickWrapper,
+    stripQuotes,
+    unparseAnnotationWithoutQuotes,
+)
 
-MIN_TUPLE_ANNOTATION_LENGTH = len('tuple[]')  # shortest valid tuple annotation
+
+def _parseAnnotationExpr(text: str) -> ast.expr | None:
+    """
+    Parse the text of an annotation, with its quotes still in place. If the
+    whole annotation is a forward reference (such as ``'tuple[int, str]'``),
+    parse what's inside the quotes. Return None if the text can't be parsed.
+    """
+    try:
+        expr: ast.expr = ast.parse(text.strip(), mode='eval').body
+        if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+            expr = ast.parse(expr.value.strip(), mode='eval').body
+    except (SyntaxError, ValueError):
+        # ValueError: null bytes in the text, in Python 3.11 and older
+        return None
+
+    return expr
 
 
 class ReturnAnnotation:
-    """A class to hold the return annotation in a function's signature"""
+    """
+    A class to hold the return annotation in a function's signature.
 
-    def __init__(self, annotation: str | None) -> None:
+    Use ``annotation`` (which has no quotes) to compare with the types in the
+    docstring, and ``rawAnnotation`` (which still has its quotes) to parse the
+    annotation: without the quotes, a ``#`` or a ``]`` that was inside a string
+    changes how the annotation is parsed.
+
+    Parameters
+    ----------
+    annotation : str | None
+        The return annotation. ``None`` means that there is no return
+        annotation.
+    rawAnnotation : str | None, default=None
+        The return annotation with its quotes still in place. Pass it only if
+        ``annotation`` has already lost its quotes; by default it is
+        ``annotation``.
+    """
+
+    def __init__(
+            self,
+            annotation: str | None,
+            *,
+            rawAnnotation: str | None = None,
+    ) -> None:
         self.annotation: str | None = stripQuotes(annotation)
+        self.rawAnnotation: str | None = (
+            annotation if rawAnnotation is None else rawAnnotation
+        )
 
     def __str__(self) -> str:
         return f'ReturnAnnotation(annotation={json.dumps(self.annotation)})'
@@ -35,73 +77,51 @@ class ReturnAnnotation:
         -------
         list[str]
             The decomposed element
-
-        Raises
-        ------
-        EdgeCaseError
-            When the annotation string has strange values
         """
-        if self._isTuple():
-            assert (
-                self.annotation is not None
-            )  # narrow type for static checkers
+        tupleSubscript: ast.Subscript | None = self._parseTupleSubscript()
+        if tupleSubscript is None:
+            return self.putAnnotationInList()
 
-            if not self.annotation.endswith(']'):
-                raise EdgeCaseError('Return annotation not ending with `]`')
+        sliceExpr: ast.expr = tupleSubscript.slice
+        elts: list[ast.expr] = (
+            sliceExpr.elts if isinstance(sliceExpr, ast.Tuple) else [sliceExpr]
+        )
+        if (
+            len(elts) > 0
+            and isinstance(elts[-1], ast.Constant)
+            and elts[-1].value is Ellipsis
+        ):
+            # Such as `Tuple[int, ...]`: we don't know the tuple's length
+            return self.putAnnotationInList()
 
-            if len(self.annotation) < MIN_TUPLE_ANNOTATION_LENGTH:
-                raise EdgeCaseError(f'Impossible annotation {self.annotation}')
-
-            if self.annotation.lower() == 'tuple[]':
-                return []
-
-            insideTuple: str = self.annotation[6:-1]
-            if insideTuple.endswith('...'):  # like this: Tuple[int, ...]
-                # because we don't know the tuple's length
-                return [self.annotation]
-
-            parsedBody0 = ast.parse(insideTuple).body[0]
-            assert isinstance(parsedBody0, ast.Expr), "Shouldn't have happened"
-
-            if isinstance(
-                parsedBody0.value, (ast.Attribute, ast.Name)
-            ):  # such as Tuple[int]
-                return [insideTuple]
-
-            if isinstance(
-                parsedBody0.value, ast.Tuple
-            ):  # like Tuple[int, str]
-                elts: list[ast.expr] = parsedBody0.value.elts
-                return [unparseName(_) for _ in elts]
-
-            raise EdgeCaseError('decompose(): This should not have happened')
-
-        return self.putAnnotationInList()
+        return [unparseAnnotationWithoutQuotes(_) for _ in elts]
 
     def _isTuple(self) -> bool:
-        if self.annotation is None:
-            return False
+        return self._parseTupleSubscript() is not None
 
-        # Keep the try scoped to parser/index failures; AST shape mismatches
-        # below are ordinary non-tuple annotations.
-        try:
-            parsedBody0: ast.stmt = ast.parse(self.annotation).body[0]
-        except (TypeError, IndexError, AssertionError):
-            return False
+    def _parseTupleSubscript(self) -> ast.Subscript | None:
+        if self.rawAnnotation is None:
+            return None
 
-        if not isinstance(parsedBody0, ast.Expr):
-            return False
+        expr: ast.expr | None = _parseAnnotationExpr(
+            stripBacktickWrapper(self.rawAnnotation)
+        )
+        if not isinstance(expr, ast.Subscript):
+            return None
 
-        parsedValue: ast.expr = parsedBody0.value
-        if not isinstance(parsedValue, ast.Subscript):
-            return False
+        subscriptHead: ast.expr = expr.value
+        if isinstance(subscriptHead, ast.Name):
+            headName: str | None = subscriptHead.id
+        elif isinstance(subscriptHead, ast.Constant) and isinstance(
+            subscriptHead.value, str
+        ):
+            # Handles stringified head such as `'tuple'[int, int, str]`
+            headName = subscriptHead.value
+        else:
+            headName = None
 
-        parsedValueName: ast.expr = parsedValue.value
-        if not isinstance(parsedValueName, ast.Name):
-            return False
-
-        # Only top-level tuple/Tuple annotations are decomposed by this class.
-        return parsedValueName.id in {'tuple', 'Tuple'}
+        # Only top-level tuple/Tuple annotations are decomposed here.
+        return expr if headName in {'tuple', 'Tuple'} else None
 
     def putAnnotationInList(self) -> list[str]:
         """Put annotation string in a list"""
