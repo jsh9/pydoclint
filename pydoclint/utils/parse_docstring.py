@@ -236,6 +236,7 @@ def _withoutDoctestOutput(docstring: str) -> str:
             '...'
         ):
             start += 1
+
         for index in range(start, start + example.want.count('\n')):
             # Keep a nonblank line so a later rule cannot underline the
             # prompt. The header pattern ignores colon-terminated lines.
