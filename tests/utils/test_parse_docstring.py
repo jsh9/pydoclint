@@ -341,3 +341,29 @@ def testValidateNumpySectionHeaders_ignoresNonSectionUnderlines() -> None:
     """
 
     _validateNumpySectionHeaders(docstring)
+
+
+@pytest.mark.parametrize(
+    'example',
+    [
+        ">>> print('Result:')\nResult:\n\n----\n\n>>> 1 + 1\n2",
+        '>>> print(table)\nFirst\n-----\n<BLANKLINE>\nSecond\n------',
+        '>>> for line in lines:\n...     print(line)\nTitle\n-----',
+        '>>> print(title)\nTitle\n-----\n>>> print(rule)\n-----',
+        '>>> if ok:\n...     print(table)\n...\nFirst\n-----',
+        '>>> if ok:\n...     pass\n...\n>>> print(table)\nFirst\n-----',
+    ],
+)
+def testValidateNumpySectionHeaders_doctestOutput(example: str) -> None:
+    """Underlined text in expected output is not a NumPy section."""
+    docstring = 'Examples\n--------\n' + example
+    _validateNumpySectionHeaders(docstring)
+
+    with pytest.raises(ParseError, match='section: "Outputs"'):
+        _validateNumpySectionHeaders(docstring + '\n\nOutputs\n-------')
+
+
+def testValidateNumpySectionHeaders_malformedDoctest() -> None:
+    """An invalid prompt must not disable checking or crash the linter."""
+    with pytest.raises(ParseError, match='section: "Outputs"'):
+        _validateNumpySectionHeaders('>>>bad prompt\nOutputs\n-------')
