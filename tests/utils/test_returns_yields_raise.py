@@ -779,3 +779,32 @@ def testGetReturnAnnotationName(
     node = ast.parse(f'{funcKeyword} func(){returnAnnotation}: ...').body[0]
     assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     assert _getReturnAnnotationName(node) == expected
+
+
+@pytest.mark.parametrize(
+    ('body', 'expected'),
+    [
+        ('sys.exit(1)', ['SystemExit']),
+        ('if failed:\n        sys.exit()', ['SystemExit']),
+        (
+            'if failed:\n        sys.exit()\n    raise ValueError',
+            ['SystemExit', 'ValueError'],
+        ),
+        ('def inner():\n        sys.exit(1)', []),
+        (
+            'def inner():\n        sys.exit()\n    if failed:\n        raise ValueError',
+            ['ValueError'],
+        ),
+        ('exit(1)', []),
+        ('client.exit(1)', []),
+        ('pkg.sys.exit(1)', []),
+        ('sys.exit', []),
+        ('os._exit(1)', []),
+    ],
+)
+def testSysExitRaises(body: str, expected: list[str]) -> None:
+    """Only direct sys.exit() statements implicitly raise SystemExit."""
+    node = ast.parse(f'def run():\n    {body}').body[0]
+    assert isinstance(node, ast.FunctionDef)
+    assert hasRaiseStatements(node) == bool(expected)
+    assert getRaisedExceptions(node) == expected
