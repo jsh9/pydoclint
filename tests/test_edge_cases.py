@@ -680,6 +680,15 @@ from tests.test_main import DATA_DIR
             ],
         ),
         (
+            '43_unpacked_class_attributes/case.py',
+            {
+                'style': 'numpy',
+                'argTypeHintsInDocstring': False,
+                'checkClassAttributes': True,
+            },
+            [],
+        ),
+        (
             '36_underscore_only_class_attribute/case.py',
             {
                 'style': 'numpy',

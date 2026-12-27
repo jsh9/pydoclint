@@ -1,5 +1,13 @@
 # Change Log
 
+## [Unreleased]
+
+- Fixed
+  - Class attributes assigned by unpacking into a list (`[a, b] = 1, 2`), a
+    starred name (`a, *b = 1, 2, 3`), or a nested tuple (`(a, b), c = ...`)
+    are now recognized by their names, so documenting them as `a` and `b` no
+    longer causes `DOC602`/`DOC603`
+
 ## [0.12.1] - 2026-12-24
 
 - Fixed

@@ -314,16 +314,18 @@ class ArgList:
         """Construct an ArgList from variable declaration/assignment"""
         infoList: list[Arg] = []
         for i, target in enumerate(astAssign.targets):
-            if isinstance(target, ast.Tuple):  # such as `a, b = c, d = 1, 2`
+            # such as `a, b = c, d = 1, 2` or `[a, b] = 1, 2`
+            if isinstance(target, (ast.Tuple, ast.List)):
                 for j, item in enumerate(target.elts):
-                    cls._unparseTargetAndAppendToInfoList(
-                        target=item,
-                        infoList=infoList,
-                        lineNum=astAssign.lineno,
-                        endLineNum=astAssign.end_lineno,
-                        i=i,
-                        j=j,
-                    )
+                    for name in cls._flattenUnpackedTarget(item):
+                        cls._unparseTargetAndAppendToInfoList(
+                            target=name,
+                            infoList=infoList,
+                            lineNum=astAssign.lineno,
+                            endLineNum=astAssign.end_lineno,
+                            i=i,
+                            j=j,
+                        )
             else:  # a single element
                 cls._unparseTargetAndAppendToInfoList(
                     target=target,
@@ -335,6 +337,24 @@ class ArgList:
                 )
 
         return ArgList(infoList=infoList)
+
+    @classmethod
+    def _flattenUnpackedTarget(cls, target: ast.expr) -> list[ast.expr]:
+        """
+        Get the names that an element of an unpacking target assigns to, such
+        as ``a`` and ``b`` from ``(a, b)``, ``[a, b]``, or ``*b``
+        """
+        if isinstance(target, (ast.Tuple, ast.List)):
+            return [
+                name
+                for item in target.elts
+                for name in cls._flattenUnpackedTarget(item)
+            ]
+
+        if isinstance(target, ast.Starred):
+            return cls._flattenUnpackedTarget(target.value)
+
+        return [target]
 
     @classmethod
     def _unparseTargetAndAppendToInfoList(
