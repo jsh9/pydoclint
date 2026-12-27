@@ -5,6 +5,7 @@ from typing import Any
 
 from docstring_parser.common import (
     Docstring,
+    DocstringRaises,
     DocstringReturns,
     DocstringYields,
 )
@@ -104,7 +105,25 @@ class Doc:
     def hasRaisesSection(self) -> bool:
         """Whether the docstring has a 'Raises' section"""
         if self.style in {'google', 'numpy', 'sphinx'}:
-            return len(self.parsed.raises) > 0
+            return len(self.raisesSection) > 0
+
+        raise self._createUnknownStyleError()
+
+    @property
+    def raisesSection(self) -> list[DocstringRaises]:
+        """
+        The items in the 'Raises' section of the docstring.
+
+        The numpy parser also stores the items of a 'Warns' section as
+        ``DocstringRaises`` (with ``'warns'`` as the first arg), so they are
+        left out here: a function that warns doesn't raise.
+        """
+        if self.style in {'google', 'numpy', 'sphinx'}:
+            return [
+                item
+                for item in self.parsed.raises
+                if item.args[:1] != ['warns']
+            ]
 
         raise self._createUnknownStyleError()
 

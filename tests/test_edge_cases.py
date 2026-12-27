@@ -690,6 +690,18 @@ from tests.test_main import DATA_DIR
             },
             [],
         ),
+        (
+            '42_numpy_warns_section/case.py',
+            {'style': 'numpy'},
+            [
+                'DOC501: Function `raisesButOnlyWarnsIsDocumented` has raise statements, '
+                'but the docstring does not have a "Raises" section',
+                'DOC503: Function `raisesButOnlyWarnsIsDocumented` exceptions in the '
+                '"Raises" section in the docstring do not match those in the function '
+                'body. Raised exceptions in the docstring: []. Raised exceptions in the '
+                "body: ['ValueError'].",
+            ],
+        ),
     ],
 )
 def testEdgeCases(
