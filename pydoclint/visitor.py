@@ -1150,7 +1150,7 @@ class Visitor(ast.NodeVisitor):
         if hasRaiseStmt:
             docRaises: list[str] = []
 
-            for raises in doc.parsed.raises:
+            for raises in doc.raisesSection:
                 if raises.type_name:
                     docRaises.append(raises.type_name)
                 elif doc.style == 'sphinx' and raises.description:

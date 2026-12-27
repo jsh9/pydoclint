@@ -1,5 +1,12 @@
 # Change Log
 
+## [Unreleased]
+
+- Fixed
+  - With `--style=numpy`, the exceptions in a "Warns" section are no longer
+    treated as part of the "Raises" section, so they no longer cause `DOC502`
+    when the function only warns, or `DOC503` when it also raises (#262)
+
 ## [0.12.1] - 2026-12-24
 
 - Fixed
