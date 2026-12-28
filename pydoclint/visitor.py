@@ -32,6 +32,7 @@ from pydoclint.utils.parse_docstring import (
 )
 from pydoclint.utils.return_anno import ReturnAnnotation
 from pydoclint.utils.return_yield_raise import (
+    EMPTY_RETURN_ANNOTATIONS,
     getGeneratorAnnotationKind,
     getRaisedExceptions,
     hasAssertStatements,
@@ -795,7 +796,7 @@ class Visitor(ast.NodeVisitor):
             if (
                 returnSec == []  # no return section in docstring
                 # `-> None` or `-> NoReturn` in signature
-                and returnAnno.annotation in {'None', 'NoReturn'}
+                and returnAnno.annotation in EMPTY_RETURN_ANNOTATIONS
                 and not self.requireReturnSectionWhenReturningNothing
             ):
                 return violations  # no need to check return type hints at all
@@ -1054,7 +1055,7 @@ class Visitor(ast.NodeVisitor):
                 # Instead, we need a "Yields" section.
                 if (
                     self.requireReturnSectionWhenReturningNothing
-                    or returnTypeToDocument not in {'None', 'NoReturn'}
+                    or returnTypeToDocument not in EMPTY_RETURN_ANNOTATIONS
                 ):
                     violations.append(v201)
         elif self.checkReturnTypes:

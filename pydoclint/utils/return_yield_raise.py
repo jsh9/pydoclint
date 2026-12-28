@@ -18,6 +18,10 @@ FuncOrAsyncFuncTypes = tuple[type[ast.FunctionDef], type[ast.AsyncFunctionDef]]
 FuncOrAsyncFunc = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
+NO_RETURN_ANNOTATIONS = {'NoReturn', 'typing.NoReturn'}
+EMPTY_RETURN_ANNOTATIONS = {'None', *NO_RETURN_ANNOTATIONS}
+
+
 class GeneratorAnnotationKind(Enum):
     """Supported generator-like return annotation kinds."""
 
@@ -45,7 +49,7 @@ def isReturnAnnotationNoReturn(node: FuncOrAsyncFuncDef) -> bool:
         return False
 
     returnAnnotation: str | None = unparseName(node.returns)
-    return returnAnnotation == 'NoReturn'
+    return returnAnnotation in NO_RETURN_ANNOTATIONS
 
 
 def hasGeneratorAsReturnAnnotation(node: FuncOrAsyncFuncDef) -> bool:

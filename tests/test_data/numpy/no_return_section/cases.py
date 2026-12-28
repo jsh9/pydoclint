@@ -1,3 +1,4 @@
+import typing
 from typing import NoReturn, Optional
 
 
@@ -98,7 +99,7 @@ def func8(num: int) -> Generator[None, None, None]:
     return 'All numbers yielded!'
 
 
-def func9(num: int) -> Generator[None, None, NoReturn]:
+def func9(num: int) -> Generator[None, None, typing.NoReturn]:
     """
     Do something
 

@@ -1,7 +1,7 @@
-from typing import NoReturn
+import typing
 
 
-def func(arg1: int) -> NoReturn:
+def func(arg1: int) -> typing.NoReturn:
     """
     Do something
 
