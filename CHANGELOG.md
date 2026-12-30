@@ -1,5 +1,11 @@
 # Change Log
 
+## [Unreleased]
+
+- Fixed
+  - Native `# noqa` comments no longer suppress violations by matching
+    only part of a code, such as `DOC101` inside `DOC1010`.
+
 ## [0.12.1] - 2026-12-24
 
 - Fixed

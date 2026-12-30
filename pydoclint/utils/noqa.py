@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from pydoclint.utils.ast_types import ClassOrFunctionDef
 
 ALLOWED_NOQA_LOCATIONS = {'definition', 'docstring'}
-DOC_CODE_PATTERN = re.compile(r'DOC\d{1,3}', flags=re.IGNORECASE)
+DOC_CODE_PATTERN = re.compile(r'\bDOC\d{1,3}\b', flags=re.IGNORECASE)
 
 
 def parseNoqaComment(comment: str) -> set[str]:

@@ -37,6 +37,10 @@ from pydoclint.utils.noqa import (
             {'DOC301', 'DOC302', 'DOC5'},
         ),
         (
+            '# noqa: XDOC101, DOC1030, DOC2',
+            {'DOC2'},
+        ),
+        (
             '# noqa: F401, W503',
             set(),
         ),
