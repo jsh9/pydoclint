@@ -29,7 +29,6 @@ from pydoclint.utils.visitor_helper import (
     shouldUseBareName,
     updateDocumentedArgListWithInlineDocstrings,
 )
-from tests.helpers import bareNameNote
 
 
 @pytest.mark.parametrize(
@@ -2563,17 +2562,37 @@ def testShouldIgnoreArgumentName(
 
 
 @pytest.mark.parametrize(
-    ('qualifiedName', 'bareName'),
+    ('qualifiedName', 'expected'),
     [
-        ('typing.Iterator', 'Iterator'),
-        ('collections.abc.Generator', 'Generator'),
-        ('t.AsyncIterable', 'AsyncIterable'),
+        (
+            'typing.Iterator',
+            '(Note: pydoclint only recognizes the bare name `Iterator`, not'
+            ' `typing.Iterator`. If this is the `Iterator` from `typing` or'
+            ' `collections.abc`, please import it directly and write'
+            ' `Iterator` instead.)',
+        ),
+        (
+            'collections.abc.Generator',
+            '(Note: pydoclint only recognizes the bare name `Generator`, not'
+            ' `collections.abc.Generator`. If this is the `Generator` from'
+            ' `typing` or `collections.abc`, please import it directly and'
+            ' write `Generator` instead.)',
+        ),
+        (
+            't.AsyncIterable',
+            '(Note: pydoclint only recognizes the bare name `AsyncIterable`,'
+            ' not `t.AsyncIterable`. If this is the `AsyncIterable` from'
+            ' `typing` or `collections.abc`, please import it directly and'
+            ' write `AsyncIterable` instead.)',
+        ),
     ],
 )
-def testGenerateBareNameNote(qualifiedName: str, bareName: str) -> None:
-    """Test that the note has both the qualified name and the bare name."""
-    note = generateBareNameNote(qualifiedName)
-    assert note == bareNameNote(qualifiedName, bareName)
+def testGenerateBareNameNote(qualifiedName: str, expected: str) -> None:
+    """
+    Test the full text of the note that tells the user to replace a qualified
+    name (such as ``typing.Iterator``) with the bare name (``Iterator``).
+    """
+    assert generateBareNameNote(qualifiedName) == expected
 
 
 @pytest.mark.parametrize(

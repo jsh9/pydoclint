@@ -10,7 +10,6 @@ from click.testing import CliRunner, Result
 from pydoclint.main import _checkFile, _checkPaths
 from pydoclint.main import main as cliMain
 from pydoclint.utils.violation import Violation
-from tests.helpers import bareNameNote
 
 THIS_DIR = Path(__file__).parent
 DATA_DIR = THIS_DIR / 'test_data'
@@ -3060,7 +3059,12 @@ def testBareNameNoteText() -> None:
         filename=DATA_DIR / 'google/qualified_annotations/cases.pyi',
         style='google',
     )
-    note = bareNameNote('collections.abc.Iterator', 'Iterator')
+    note = (
+        '(Note: pydoclint only recognizes the bare name `Iterator`, not'
+        ' `collections.abc.Iterator`. If this is the `Iterator` from `typing`'
+        ' or `collections.abc`, please import it directly and write'
+        ' `Iterator` instead.)'
+    )
     assert [str(_) for _ in violations if '`iterator`' in _.msg] == [
         'DOC201: Function `iterator` does not have a return section in'
         f' docstring {note}',
