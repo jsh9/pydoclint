@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+from collections import Counter
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
@@ -27,7 +28,6 @@ from pydoclint.utils.generic import (
 from pydoclint.utils.parse_docstring import parseDocstringInGivenStyle
 from pydoclint.utils.return_anno import ReturnAnnotation
 from pydoclint.utils.return_yield_raise import (
-    GENERATOR_NAMES,
     GeneratorAnnotationKind,
     hasReturnStatements,
     hasReturnStatementsWithValue,
@@ -1205,8 +1205,8 @@ def shouldUseBareName(
 
     if hasReturnStatementsWithValue(node):
         # The function yields and returns a value, so it needs a `Generator`
-        # annotation (see DOC405). A bare `Iterator` would be wrong too.
-        return getBareName(qualifiedName) in GENERATOR_NAMES
+        # annotation (see DOC405). Any other bare name would be wrong too.
+        return getBareName(qualifiedName) == 'Generator'
 
     return True
 
@@ -1220,12 +1220,22 @@ def addNoteToViolations(
         violations: list[Violation],
         *,
         note: str,
-        exceptCodes: set[int],
+        remainingViolations: list[Violation],
 ) -> list[Violation]:
-    """Add the note to each violation, except those with the given codes"""
+    """
+    Add the note to the violations that go away when the user follows the note.
+
+    ``remainingViolations`` are the violations that are still there after that.
+    They are matched by their codes. If a code is there twice before and once
+    after, one of the two violations goes away, so only one gets the note.
+    """
+    remainingCounts: Counter[int] = Counter(
+        _.code for _ in remainingViolations
+    )
     newViolations: list[Violation] = []
     for violation in violations:
-        if violation.code in exceptCodes:
+        if remainingCounts[violation.code] > 0:
+            remainingCounts[violation.code] -= 1
             newViolations.append(violation)
         else:
             newViolations.append(violation.appendNote(note))

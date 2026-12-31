@@ -75,6 +75,27 @@ def yieldNothing(n: int) -> typing.Generator[None]:
     yield
 
 
+def noSubscript(n: int) -> typing.Iterator:
+    """Yield numbers.
+
+    Expected violations:
+        - DOC201 (with the note)
+        - DOC203 (with the note)
+        - DOC403 (with the note)
+        - DOC404
+
+    Writing `Iterator` doesn't fix DOC404, because the return annotation
+    doesn't say which type is yielded.
+
+    Args:
+        n (int): A number.
+
+    Yields:
+        int: A number.
+    """
+    yield n
+
+
 def earlyReturn(n: int) -> typing.Iterator[int]:
     """Yield numbers, unless there are none.
 
@@ -93,6 +114,52 @@ def earlyReturn(n: int) -> typing.Iterator[int]:
         return
 
     yield n
+
+
+def earlyReturnWithReturnsSection(n: int) -> typing.Iterator[int]:
+    """Yield numbers, unless there are none.
+
+    Expected violations:
+        - DOC405
+        - DOC405 (with the note)
+
+    pydoclint reports DOC405 once for the "Returns" section and once for the
+    "Yields" section. Writing `Iterator` only fixes the second one. For the
+    "Returns" section, the annotation would have to be `Generator`.
+
+    Args:
+        n (int): A number.
+
+    Returns:
+        None: Nothing.
+
+    Yields:
+        int: A number.
+    """
+    if n == 0:
+        return
+
+    yield n
+
+
+def returnNone(n: int) -> typing.Generator[int, None, None]:
+    """Yield numbers and return `None`.
+
+    Expected violations:
+        - DOC201 (with the note)
+        - DOC405 (with the note)
+
+    Writing `Generator` fixes both, because pydoclint then knows that the
+    return type is `None`, which doesn't need a "Returns" section.
+
+    Args:
+        n (int): A number.
+
+    Yields:
+        int: A number.
+    """
+    yield n
+    return None
 
 
 def noReturnsSection(n: int) -> typing.Generator[int, None, str]:
@@ -216,6 +283,45 @@ class MyClass(ABC):
 
         Args:
             n (int): A number.
+
+        Yields:
+            int: A number.
+        """
+
+    @abstractmethod
+    def wrongReturnsSection(self, n: int) -> typing.Iterator[int]:
+        """Yield numbers.
+
+        Expected violations:
+            - DOC203
+
+        It doesn't have the note, because writing `Iterator` doesn't fix it:
+        the "Returns" section says `str` instead of `Iterator[int]`.
+
+        Args:
+            n (int): A number.
+
+        Returns:
+            str: A number.
+
+        Yields:
+            int: A number.
+        """
+
+    @abstractmethod
+    def noViolations(self, n: int) -> typing.Iterator[int]:
+        """Yield numbers.
+
+        Expected violations: none.
+
+        The "Returns" section has the whole return annotation, so there is
+        nothing to report, although the annotation has a qualified name.
+
+        Args:
+            n (int): A number.
+
+        Returns:
+            typing.Iterator[int]: A number.
 
         Yields:
             int: A number.

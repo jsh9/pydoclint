@@ -166,10 +166,12 @@ def testHasBareReturnStatements(src: str, expected: bool) -> None:
         ('return None', True),
         ('return', False),
         ('pass', False),
+        ('if x:\n        return 1', True),
         # Only one of the "return" statements has a value
         ('if x:\n        return\n\n    return 1', True),
         # What a nested function returns doesn't count
         ('def inner():\n        return 1\n\n    inner()', False),
+        ('def inner():\n        return 1\n\n    return', False),
     ],
 )
 def testHasReturnStatementsWithValue(body: str, expected: bool) -> None:
@@ -294,6 +296,8 @@ def testHasReturnStatements_nestedFunction() -> None:
             'def func() -> AsyncGenerator[int, str, bool]:\n  pass',
             GeneratorAnnotationKind.ASYNC_GENERATOR,
         ),
+        ('def func() -> int:\n  pass', None),
+        ('def func() -> Iterator[int]:\n  pass', None),
         # Only bare generator annotations are recognized by design.
         ('def func() -> typing.Generator[int]:\n  pass', None),
         ('def func() -> typing.AsyncGenerator[int]:\n  pass', None),
@@ -782,6 +786,9 @@ def testQualifiedReturnAnnotations(
         'wrapper[int].Iterator',
         '"typing.Generator[int]"',
         '"typing.Iterator[int]"',
+        '"Generator[int]"',
+        '"Iterator[int]"',
+        'Annotated[Iterator[int], "meta"]',
     ],
 )
 def testUnrelatedReturnAnnotations(annotation: str) -> None:
@@ -895,30 +902,38 @@ def testReturnAnnotationNameWithoutAnnotation(funcKeyword: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ('annotation', 'newName', 'expected'),
+    ('src', 'newName', 'expected'),
     [
-        ('typing.Iterator', 'Iterator', 'Iterator'),
-        ('typing.Iterator[int]', 'Iterator', 'Iterator[int]'),
         (
-            'collections.abc.Generator[int, None, t.Any]',
-            'Generator',
-            'Generator[int, None, t.Any]',
+            'def func(a: int) -> typing.Iterator:\n    yield a',
+            'Iterator',
+            'def func(a: int) -> Iterator:\n    yield a',
+        ),
+        (
+            'def func(a: int) -> typing.Iterator[int]:\n    yield a',
+            'Iterator',
+            'def func(a: int) -> Iterator[int]:\n    yield a',
+        ),
+        (
+            'async def func() -> collections.abc.AsyncGenerator[int, t.Any]:\n'
+            '    yield 1',
+            'AsyncGenerator',
+            'async def func() -> AsyncGenerator[int, t.Any]:\n    yield 1',
         ),
     ],
 )
 def testReplaceReturnAnnotationName(
-        annotation: str,
+        src: str,
         newName: str,
         expected: str,
 ) -> None:
     """
-    Test that replaceReturnAnnotationName() replaces the name, keeps the
-    subscript, and doesn't change the original function.
+    Test that replaceReturnAnnotationName() gives a copy of the function in
+    which only the name in the return annotation is different (the subscript
+    stays), and that it doesn't change the original function.
     """
-    node = ast.parse(f'def func() -> {annotation}: ...').body[0]
-    assert isinstance(node, ast.FunctionDef)
+    node = ast.parse(src).body[0]
+    assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     newNode = replaceReturnAnnotationName(node, newName)
-    assert newNode.returns is not None
-    assert ast.unparse(newNode.returns) == expected
-    assert node.returns is not None
-    assert ast.unparse(node.returns) == annotation
+    assert ast.unparse(newNode) == expected
+    assert ast.unparse(node) == src

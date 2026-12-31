@@ -15,11 +15,13 @@ from pydoclint.utils.visitor_helper import (
     _extractGeneratorAnnotationSubscriptArgs,
     _extractGeneratorOrAsyncGeneratorAnnotationArgs,
     _removeDocstringDefault,
+    addNoteToViolations,
     addStarsToDocstringArgsWhenApplicable,
     checkNameOrderAndTypeHintsOfDocArgsAgainstCodeArgs,
     extractClassAttributesFromNode,
     extractYieldTypeFromGeneratorOrIteratorAnnotation,
     generateBareNameNote,
+    getBareName,
     getDocumentedAndCodeClassArgLists,
     getReturnAnnotationToDocument,
     getReturnTypeToDocument,
@@ -2609,7 +2611,18 @@ def testGenerateBareNameNote(qualifiedName: str, expected: str) -> None:
         ('typing.Iterator', 'yield 1', False, False, True),
         ('typing.Iterator', 'yield 1\n    return', True, False, True),
         # A function that yields and returns a value needs a generator
+        ('typing.Iterator', 'yield from [1, 2]', True, False, True),
         ('typing.Generator', 'yield 1\n    return 2', True, False, True),
+        (
+            'collections.abc.Generator',
+            'yield 1\n    return 2',
+            True,
+            False,
+            True,
+        ),
+        ('typing.Generator', 'yield 1\n    return None', True, False, True),
+        ('typing.Iterator', 'yield 1\n    return None', True, False, False),
+        ('typing.AsyncGenerator', 'yield 1\n    return 2', True, False, False),
         ('typing.Iterator', 'yield 1\n    return 2', True, False, False),
         (
             'typing.Iterator',
@@ -2622,6 +2635,8 @@ def testGenerateBareNameNote(qualifiedName: str, expected: str) -> None:
         ('typing.Iterator', '...', True, True, True),
         ('typing.Iterator', '...', False, True, False),
         ('typing.Iterator', 'return iter([1])', True, True, False),
+        ('typing.Iterator', 'return', True, True, False),
+        ('typing.Iterator', 'yield 1', False, True, True),
         # A real body that doesn't yield
         ('typing.Iterator', '...', True, False, False),
         ('typing.Iterator', 'return iter([1])', True, False, False),
@@ -2657,9 +2672,9 @@ def testShouldUseBareName(
     That is only useful if the function yields, and if the bare name is a
     correct annotation for it:
 
-    - A function with "yield" statements yields. If it also returns a value, it
-      needs ``Generator``, so ``Iterator`` is not correct. A "return" without a
-      value doesn't matter.
+    - A function with "yield" statements yields. If it also returns a value
+      (including ``None``), it needs ``Generator``, so no other name is
+      correct. A "return" without a value doesn't matter.
     - Stub files and abstract methods (``hasPlaceholderBody``) usually have no
       "yield" statements to look for. There, a "Yields" section
       (``hasYieldsSection``) shows that the function yields, unless its body
@@ -2676,3 +2691,89 @@ def testShouldUseBareName(
         hasPlaceholderBody=hasPlaceholderBody,
     )
     assert result is expected
+
+
+@pytest.mark.parametrize(
+    ('qualifiedName', 'expected'),
+    [
+        ('typing.Iterator', 'Iterator'),
+        ('collections.abc.Generator', 'Generator'),
+        ('Iterator', 'Iterator'),
+    ],
+)
+def testGetBareName(qualifiedName: str, expected: str) -> None:
+    """
+    Test that getBareName() gives the part after the last dot, or the whole
+    name if there is no dot.
+    """
+    assert getBareName(qualifiedName) == expected
+
+
+@pytest.mark.parametrize(
+    ('codes', 'remainingCodes', 'expected'),
+    [
+        ([], [], []),
+        # All the violations go away
+        (
+            [201, 402],
+            [],
+            [
+                'DOC201: does not have a return section in docstring (A note.)',
+                'DOC402: has "yield" statements, but the docstring does not'
+                ' have a "Yields" section (A note.)',
+            ],
+        ),
+        # One of them goes away
+        (
+            [201, 402],
+            [402],
+            [
+                'DOC201: does not have a return section in docstring (A note.)',
+                'DOC402: has "yield" statements, but the docstring does not'
+                ' have a "Yields" section',
+            ],
+        ),
+        # None of them goes away
+        (
+            [201],
+            [201],
+            ['DOC201: does not have a return section in docstring'],
+        ),
+        # The same violation is there twice, and one of the two goes away
+        (
+            [201, 201],
+            [201],
+            [
+                'DOC201: does not have a return section in docstring',
+                'DOC201: does not have a return section in docstring (A note.)',
+            ],
+        ),
+        # Another violation appears instead
+        (
+            [201],
+            [402],
+            ['DOC201: does not have a return section in docstring (A note.)'],
+        ),
+    ],
+)
+def testAddNoteToViolations(
+        codes: list[int],
+        remainingCodes: list[int],
+        expected: list[str],
+) -> None:
+    """
+    Test that addNoteToViolations() adds the note to the violations that go
+    away, that is, those that are not among the remaining violations. The
+    violations that were passed in don't change.
+    """
+    violations = [Violation(code=code, line=1) for code in codes]
+    before = list(map(str, violations))
+    newViolations = addNoteToViolations(
+        violations,
+        note='(A note.)',
+        remainingViolations=[
+            Violation(code=code, line=1) for code in remainingCodes
+        ],
+    )
+    assert list(map(str, newViolations)) == expected
+    assert list(map(str, violations)) == before

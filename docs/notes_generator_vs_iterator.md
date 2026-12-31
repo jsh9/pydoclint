@@ -92,9 +92,9 @@ this one:
 > `collections.abc`, please import it directly and write `Iterator` instead.)
 
 In stub files and abstract methods, a "Yields" section is enough to show that
-the function yields. If a function yields and also returns a value, only a
-qualified `Generator` gets the note, because `Iterator` would be wrong there
-too.
+the function yields, unless its body has a "return" statement. If a function
+yields and also returns a value, only a qualified `Generator` gets the note,
+because `Iterator` would be wrong there too.
 
 The note says "if", because _pydoclint_ doesn't resolve imports. A class from
 another library that happens to have one of the six names, such as

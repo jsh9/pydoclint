@@ -762,20 +762,17 @@ class Visitor(ast.NodeVisitor):
                 doc,
             )
         )
-        remainingCodes: set[int] = {
-            violation.code
-            for violation in (
-                remainingReturnViolations + remainingYieldViolations
-            )
-        }
-
         note: str = generateBareNameNote(qualifiedName)
         return (
             addNoteToViolations(
-                returnViolations, note=note, exceptCodes=remainingCodes
+                returnViolations,
+                note=note,
+                remainingViolations=remainingReturnViolations,
             ),
             addNoteToViolations(
-                yieldViolations, note=note, exceptCodes=remainingCodes
+                yieldViolations,
+                note=note,
+                remainingViolations=remainingYieldViolations,
             ),
         )
 
