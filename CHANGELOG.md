@@ -1,6 +1,6 @@
 # Change Log
 
-## [Unreleased]
+## [0.13.0] - 2026-12-31
 
 - Added
   - If a function yields and its return annotation is a qualified name such as
@@ -22,6 +22,8 @@
 - Maintenance
   - Updated `actions/checkout` and `actions/setup-python` from v3 to v7 in the
     GitHub workflows, because v3 runs on Node 16, which is end-of-life (#318)
+- Full diff
+  - https://github.com/jsh9/pydoclint/compare/0.12.1...0.13.0
 
 ## [0.12.1] - 2026-12-24
 
