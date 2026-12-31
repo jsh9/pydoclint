@@ -879,5 +879,7 @@ def testReplaceReturnAnnotationName(
     node = ast.parse(f'def func() -> {annotation}: ...').body[0]
     assert isinstance(node, ast.FunctionDef)
     newNode = replaceReturnAnnotationName(node, newName)
-    assert ast.unparse(newNode) == f'def func() -> {expected}:\n    ...'
-    assert ast.unparse(node) == f'def func() -> {annotation}:\n    ...'
+    assert newNode.returns is not None
+    assert ast.unparse(newNode.returns) == expected
+    assert node.returns is not None
+    assert ast.unparse(node.returns) == annotation
