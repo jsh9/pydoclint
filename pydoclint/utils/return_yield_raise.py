@@ -136,11 +136,25 @@ def hasBareReturnStatements(node: FuncOrAsyncFuncDef) -> bool:
     return _hasExpectedStatements(node, isThisNodeABareReturnStmt)
 
 
+def _isSysExitStatement(node: ast.AST) -> bool:
+    """Match a direct ``sys.exit(...)`` statement without resolving imports."""
+    if not isinstance(node, ast.Expr) or not isinstance(node.value, ast.Call):
+        return False
+
+    func = node.value.func
+    return (
+        isinstance(func, ast.Attribute)
+        and func.attr == 'exit'
+        and isinstance(func.value, ast.Name)
+        and func.value.id == 'sys'
+    )
+
+
 def hasRaiseStatements(node: FuncOrAsyncFuncDef) -> bool:
-    """Check whether the function node has any raise statements"""
+    """Check for raise statements and implicit raises from sys.exit()."""
 
     def isThisNodeARaiseStmt(node_: ast.AST) -> bool:
-        return isinstance(node_, ast.Raise)
+        return isinstance(node_, ast.Raise) or _isSysExitStatement(node_)
 
     return _hasExpectedStatements(node, isThisNodeARaiseStmt)
 
@@ -188,18 +202,21 @@ def _getRaisedExceptions(
             currentParentExceptHandler = parent
 
         if (
-            isinstance(child, ast.Raise)
+            (isinstance(child, ast.Raise) or _isSysExitStatement(child))
             and isinstance(
                 parent,
                 (ast.AsyncFunctionDef, ast.FunctionDef, BlockType),
             )
             and _confirmThisStmtIsNotWithinNestedFunc(
-                foundStatementTemp=True,
                 familyTree=familyTree,
                 lineNumOfStatement=childLineNum,
                 lineNumOfThisNode=node.lineno,
             )
         ):
+            if not isinstance(child, ast.Raise):
+                yield 'SystemExit'
+                continue
+
             for subnode, _ in walk.walk_dfs(child):
                 if isinstance(subnode, ast.Name):
                     if isinstance(child.exc, ast.Attribute):
@@ -276,7 +293,6 @@ def _hasExpectedStatements(
     raise, or assert).
     """
     childLineNum: int = -999
-    foundExpectedStmt: bool = False
 
     # key: child lineno, value: (parent lineno, is parent a function?)
     familyTree: dict[int, tuple[int, bool]] = {}
@@ -284,21 +300,21 @@ def _hasExpectedStatements(
     for child, parent in walk.walk(node):
         childLineNum = _updateFamilyTree(child, parent, familyTree)
 
-        if isThisNodeAnExpectedStmt(child):
-            if isinstance(parent, (ast.AsyncFunctionDef, ast.FunctionDef)):
-                foundExpectedStmt = True
-                break
+        # A nested function's sys.exit() must not hide a later outer raise.
+        if (
+            isThisNodeAnExpectedStmt(child)
+            and isinstance(
+                parent, (ast.AsyncFunctionDef, ast.FunctionDef, BlockType)
+            )
+            and _confirmThisStmtIsNotWithinNestedFunc(
+                familyTree=familyTree,
+                lineNumOfStatement=childLineNum,
+                lineNumOfThisNode=node.lineno,
+            )
+        ):
+            return True
 
-            if isinstance(parent, BlockType):
-                foundExpectedStmt = True
-                break
-
-    return _confirmThisStmtIsNotWithinNestedFunc(
-        foundStatementTemp=foundExpectedStmt,
-        familyTree=familyTree,
-        lineNumOfStatement=childLineNum,
-        lineNumOfThisNode=node.lineno,
-    )
+    return False
 
 
 def _updateFamilyTree(
@@ -334,7 +350,6 @@ def _getLineNum(node: ast.AST) -> int:
 
 
 def _confirmThisStmtIsNotWithinNestedFunc(
-        foundStatementTemp: bool,  # noqa: FBT001
         familyTree: dict[int, tuple[int, bool]],
         lineNumOfStatement: int,
         lineNumOfThisNode: int,
@@ -349,9 +364,6 @@ def _confirmThisStmtIsNotWithinNestedFunc(
     We do this by checking whether the line number of the parent function of
     the statement is the same as the line number of the node.
     """
-    if not foundStatementTemp:
-        return False
-
     parentFuncLineNum = _lookupParentFunc(familyTree, lineNumOfStatement)
     return parentFuncLineNum == lineNumOfThisNode
 

@@ -127,6 +127,10 @@ For example, `typing.Iterator[int]` counts, but `Iterator[int] | None` doesn't.
 | `DOC503` | Exceptions in the "Raises" section in the docstring do not match those in the function body                                               |
 | `DOC504` | Function/method has assert statements, but the docstring does not have a "Raises" section. (Assert statements could raise "AssertError".) |
 
+For `DOC501`, `DOC502`, and `DOC503`, a standalone `sys.exit(...)` statement
+counts as raising `SystemExit`. The check matches the name `sys.exit` directly;
+it does not resolve imports or aliases.
+
 Note on `DOC502`: It is not reported for abstract methods (methods with
 `@abstractmethod` as their outer-most decorator) or for functions in stub
 (`.pyi`) files. Their bodies are placeholders, so a body without "raise"

@@ -870,6 +870,18 @@ def testRaisesPy310plus(style: str, skipRaisesCheck: bool) -> None:
     assert list(map(str, violations)) == expected
 
 
+def testSysExitRaisesSection() -> None:
+    violations = _checkFile(
+        filename=DATA_DIR / 'common/sys_exit.py',
+        skipCheckingShortDocstrings=False,
+    )
+    assert [(v.line, v.code) for v in violations] == [
+        (16, 501),
+        (16, 503),
+        (21, 503),
+    ]
+
+
 @pytest.mark.parametrize('style', ALL_STYLES)
 def testStarsInArgumentList(style: str) -> None:
     violations = _checkFile(
