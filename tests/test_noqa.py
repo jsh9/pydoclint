@@ -104,14 +104,30 @@ def testDocCodePattern_moreThanThreeDigits(numDigits: int) -> None:
         assert DOC_CODE_REGEX_PATTERN.fullmatch(text) is None
 
 
+@pytest.mark.parametrize('numDigits', [6, 7, 8, 9, 10, 20, 50, 100, 1000])
+def testDocCodePattern_sixOrMoreDigits(numDigits: int) -> None:
+    """
+    Ensure "DOC" with six or more digits is not a code either.
+
+    There are too many such numbers to try them all, so this only tries the
+    ones that repeat a single digit, such as DOC000000 and DOC111111.
+    """
+    for digit in string.digits:
+        text = 'DOC' + digit * numDigits
+        assert DOC_CODE_REGEX_PATTERN.fullmatch(text) is None
+
+
 @pytest.mark.parametrize(
     'char', [*string.printable, *NON_ASCII_CHARS, *NON_ASCII_WHITESPACE]
 )
 @pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
 def testDocCodePattern_extraChar(code: str, char: str) -> None:
     """
-    Ensure one extra character before or after a code invalidates it, unless it
-    is a digit that makes a longer code.
+    Test adding one character directly before or after a code.
+
+    The result is not a code anymore, as in XDOC101, "DOC101,", and DOC1010.
+    The only exception is a digit after a code with one or two digits: DOC10
+    and "3" give DOC103, which is another code.
     """
     # Only an ASCII digit can extend a code, and only up to three digits
     isLongerCode = char in string.digits and code != 'DOC101'
@@ -323,8 +339,13 @@ def testParseNoqaComment_charBetweenCodes(
         chars: str | list[str], expected: set[str]
 ) -> None:
     """
-    Ensure only commas and whitespace separate two codes. A letter or digit
-    joins them into one unknown code, and any other character ends the list.
+    Test putting one character between DOC101 and DOC103.
+
+    - A comma or whitespace separates them, so both codes count.
+    - A letter or digit joins them into one unknown code, such as
+      DOC101xDOC103, so neither code counts.
+    - Any other character ends the list, so only DOC101 counts. For example,
+      this is the case for "DOC101;DOC103".
     """
     actual = {c: parseNoqaComment(f'# noqa: DOC101{c}DOC103') for c in chars}
     assert actual == dict.fromkeys(chars, expected)
@@ -348,7 +369,12 @@ def testParseNoqaComment_charBetweenCodes(
 def testParseNoqaComment_charBeforeFirstCode(
         chars: str | list[str], expected: set[str]
 ) -> None:
-    """Ensure only whitespace may be between the colon and the first code."""
+    """
+    Test putting one character between the colon and the first code.
+
+    Only whitespace is allowed there. With any other character, as in "#
+    noqa:(DOC101", the comment has no list of codes, so nothing counts.
+    """
     actual = {c: parseNoqaComment(f'# noqa:{c}DOC101') for c in chars}
     assert actual == dict.fromkeys(chars, expected)
 
@@ -374,7 +400,12 @@ def testParseNoqaComment_charAfterLastCode(
         chars: str | list[str], expected: set[str]
 ) -> None:
     """
-    Ensure any character except a digit may directly follow the last code.
+    Test putting one character directly after the last code.
+
+    - A digit changes the code: DOC1010 is not a pydoclint code, so nothing
+      counts.
+    - Any other character only ends the list, so DOC101 still counts. For
+      example, this is the case for "DOC101." and "DOC101x".
     """
     actual = {c: parseNoqaComment(f'# noqa: DOC101{c}') for c in chars}
     assert actual == dict.fromkeys(chars, expected)
