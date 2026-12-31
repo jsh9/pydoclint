@@ -93,7 +93,7 @@ def testDocCodePattern_oneToThreeDigits(numDigits: int) -> None:
 
 
 @pytest.mark.parametrize('numDigits', [4, 5])
-def testDocCodePattern_moreThanThreeDigits(numDigits: int) -> None:
+def testDocCodePattern_fourOrFiveDigits(numDigits: int) -> None:
     """
     Ensure "DOC" with four or five digits is not a code, whatever the digits.
 
