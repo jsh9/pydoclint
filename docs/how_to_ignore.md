@@ -39,6 +39,22 @@ Multiple DOC codes can be listed, and partial prefixes work as well. For
 example, `# noqa: DOC1` suppresses every violation whose code starts with
 `DOC1` (e.g., `DOC101`, `DOC103`).
 
+Put the codes right after the colon, and separate them with commas or
+whitespace. As in _flake8_, the list ends at the first thing that isn't a code,
+so an explanation must come after the last code:
+
+| Comment                                  | What it suppresses  |
+| ---------------------------------------- | ------------------- |
+| `# noqa: DOC101, DOC103`                 | `DOC101`, `DOC103`  |
+| `# noqa: DOC101 DOC103`                  | `DOC101`, `DOC103`  |
+| `# noqa: F401, DOC101`                   | `DOC101`            |
+| `# noqa: DOC101, DOC103 documented in X` | `DOC101`, `DOC103`  |
+| `# noqa: DOC101 and DOC103`              | `DOC101`            |
+| `# noqa: DOC1xx, DOC201`                 | Every `DOC1xx` code |
+| `# noqa: documented in X, DOC101`        | Nothing             |
+
+Unlike in _flake8_, a `# noqa` comment without any codes suppresses nothing.
+
 ## 2. As a _flake8_ plugin
 
 In _flake8_ mode (meaning that you use _pydoclint_ as a flake8 plugin), if

@@ -1,4 +1,3 @@
-import re
 import string
 from textwrap import dedent
 
@@ -6,6 +5,7 @@ import pytest
 
 from pydoclint.utils.noqa import (
     DOC_CODE_PATTERN,
+    NOQA_CODE_LIST_PATTERN,
     codeIsSuppressed,
     collectNoqaCodesByLine,
     parseNoqaComment,
@@ -16,85 +16,64 @@ ALL_CODES: list[str] = [
     Violation(line=0, code=code).fullErrorCode for code in VIOLATION_CODES
 ]
 
-# Characters that `\b` treats as part of a word, although they are not ASCII
-NON_ASCII_WORD_CHARS: list[str] = [
+ASCII_LETTERS_AND_DIGITS = string.ascii_letters + string.digits
+
+NON_ASCII_CHARS: list[str] = [
     '\u00e9',  # Latin small letter e with acute
-    '\u00b2',  # superscript two: a word character, but not a decimal digit
+    '\u00b2',  # superscript two
     '\u0434',  # Cyrillic letter
     '\u05d0',  # Hebrew letter
+    '\u0661',  # Arabic-Indic digit one: a decimal digit, but not an ASCII one
     '\u0e01',  # Thai letter
+    '\u3001',  # ideographic comma
     '\u3042',  # Hiragana letter
     '\u4e2d',  # CJK ideograph
     '\uac00',  # Hangul syllable
+    '\uff0c',  # fullwidth comma
+    '\uff11',  # fullwidth digit one: a decimal digit, but not an ASCII one
+]
+
+NON_ASCII_WHITESPACE: list[str] = [
+    '\u00a0',  # no-break space
+    '\u2003',  # em space
+    '\u3000',  # ideographic space
 ]
 
 
-def _findCodes(text: str) -> list[tuple[int, str]]:
-    """Return the start position and the text of every match."""
-    return [
-        (match.start(), match.group(0))
-        for match in DOC_CODE_PATTERN.finditer(text)
-    ]
-
-
 @pytest.mark.parametrize(
-    ('text', 'expected'),
+    ('text', 'isCode'),
     [
-        # One to three digits
-        ('DOC1', [(0, 'DOC1')]),
-        ('DOC10', [(0, 'DOC10')]),
-        ('DOC101', [(0, 'DOC101')]),
-        ('DOC001', [(0, 'DOC001')]),
-        # Any case, and the match keeps the case of the text
-        ('doc101', [(0, 'doc101')]),
-        ('Doc101', [(0, 'Doc101')]),
-        ('dOC101', [(0, 'dOC101')]),
-        # Anywhere in the text
-        (' DOC101', [(1, 'DOC101')]),
-        ('DOC101 ', [(0, 'DOC101')]),
-        ('see DOC101 here', [(4, 'DOC101')]),
-        ('first line\nDOC101\nlast line', [(11, 'DOC101')]),
-        # Every match, in the order of the text, including repeated ones
-        ('DOC103, DOC101', [(0, 'DOC103'), (8, 'DOC101')]),
-        ('DOC101,DOC101', [(0, 'DOC101'), (7, 'DOC101')]),
-        ('DOC1 doc10 DOC101', [(0, 'DOC1'), (5, 'doc10'), (11, 'DOC101')]),
-        # Letters after the digits are not part of the match
-        ('DOC1xx', [(0, 'DOC1')]),
-        ('DOC10x', [(0, 'DOC10')]),
-        ('DOC101abc', [(0, 'DOC101')]),
-        # Punctuation next to the code is not part of the match
-        ('_DOC101_', [(1, 'DOC101')]),
-        ('(DOC101)', [(1, 'DOC101')]),
-        ('DOC101.5', [(0, 'DOC101')]),
-        # Too many digits: must not match the first one, two, or three of them
-        ('DOC1010', []),
-        ('DOC10101', []),
-        ('DOC' + '1' * 50, []),
-        ('DOC1010xx', []),
-        # An ASCII letter or digit before the code
-        ('XDOC101', []),
-        ('xDOC1', []),
-        ('1DOC101', []),
-        ('DOCDOC101', []),
-        # A rejected candidate must not hide the next code
-        ('DOC1010 DOC103', [(8, 'DOC103')]),
-        ('XDOC101 DOC103', [(8, 'DOC103')]),
-        ('DOC DOC103', [(4, 'DOC103')]),
-        # Not a code at all
-        ('', []),
-        ('DOC', []),
-        ('DOCxxx', []),
-        ('DOC 101', []),
-        ('DOC-101', []),
-        ('DOC_101', []),
-        ('DO101', []),
-        ('D0C101', []),  # a zero instead of the letter "O"
-        ('101', []),
-        ('F401', []),
+        # One to three digits, in any case
+        ('DOC1', True),
+        ('DOC10', True),
+        ('DOC101', True),
+        ('DOC001', True),
+        ('doc101', True),
+        ('Doc101', True),
+        # Too many or too few digits
+        ('DOC1010', False),
+        ('DOC' + '1' * 50, False),
+        ('DOC', False),
+        ('', False),
+        # Only a part of the text is a code
+        ('DOC1xx', False),
+        ('XDOC101', False),
+        ('DOC101DOC103', False),
+        ('DOC101,', False),
+        ('DOC101\n', False),
+        (' DOC101', False),
+        # Similar to a code
+        ('DOCxxx', False),
+        ('DOC-101', False),
+        ('DOC 101', False),
+        ('DO101', False),
+        ('D0C101', False),  # a zero instead of the letter "O"
+        ('F401', False),
+        ('101', False),
     ],
 )
-def testDocCodePattern(text: str, expected: list[tuple[int, str]]) -> None:
-    assert _findCodes(text) == expected
+def testDocCodePattern(text: str, isCode: bool) -> None:
+    assert bool(DOC_CODE_PATTERN.fullmatch(text)) is isCode
 
 
 @pytest.mark.parametrize(
@@ -106,49 +85,60 @@ def testDocCodePattern_everyNumber(numDigits: int, isCode: bool) -> None:
     wrong = [
         code
         for code in codes
-        if _findCodes(code) != ([(0, code)] if isCode else [])
+        if bool(DOC_CODE_PATTERN.fullmatch(code)) is not isCode
     ]
     assert wrong == []
 
 
-@pytest.mark.parametrize('char', string.printable)
+@pytest.mark.parametrize(
+    'char', [*string.printable, *NON_ASCII_CHARS, *NON_ASCII_WHITESPACE]
+)
 @pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
-def testDocCodePattern_asciiCharBeforeCode(code: str, char: str) -> None:
-    expected = [] if char.isalnum() else [(1, code)]
-    assert _findCodes(char + code) == expected
+def testDocCodePattern_extraChar(code: str, char: str) -> None:
+    # Only an ASCII digit can extend a code, and only up to three digits
+    isLongerCode = char in string.digits and code != 'DOC101'
+    assert bool(DOC_CODE_PATTERN.fullmatch(code + char)) is isLongerCode
+    assert DOC_CODE_PATTERN.fullmatch(char + code) is None
 
 
-@pytest.mark.parametrize('char', string.printable)
-@pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
-def testDocCodePattern_asciiCharAfterCode(code: str, char: str) -> None:
-    expected: list[tuple[int, str]]
-    if not char.isdigit():
-        expected = [(0, code)]
-    elif code == 'DOC101':  # a fourth digit invalidates the code
-        expected = []
-    else:  # up to three digits form a longer code
-        expected = [(0, code + char)]
-
-    assert _findCodes(code + char) == expected
-
-
-@pytest.mark.parametrize('char', NON_ASCII_WORD_CHARS)
-@pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
-def testDocCodePattern_nonAsciiCharNextToCode(code: str, char: str) -> None:
-    assert re.fullmatch(r'\w', char)  # guards the premise of this test
-    assert _findCodes(char + code) == [(1, code)]
-    assert _findCodes(code + char) == [(0, code)]
-    assert _findCodes(f'{char}{code}{char}') == [(1, code)]
-    assert _findCodes(f'{code}{char}{code}') == [
-        (0, code),
-        (len(code) + 1, code),
-    ]
-
-
-@pytest.mark.parametrize('char', NON_ASCII_WORD_CHARS)
-def testDocCodePattern_nonAsciiCharNextToInvalidCode(char: str) -> None:
-    assert _findCodes(f'{char}DOC1010{char}') == []
-    assert _findCodes(f'{char}XDOC101{char}') == []
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        # One code, of any linter and with any number of digits
+        ('DOC101', 'DOC101'),
+        ('doc101', 'doc101'),
+        ('F401', 'F401'),
+        ('ABCDEFG1234567', 'ABCDEFG1234567'),
+        # Commas and whitespace, in any number, continue the list
+        ('DOC101,DOC103', 'DOC101,DOC103'),
+        ('DOC101 DOC103', 'DOC101 DOC103'),
+        ('DOC101 , \t,, DOC103', 'DOC101 , \t,, DOC103'),
+        ('F401, DOC101, E501', 'F401, DOC101, E501'),
+        ('DOC101, ', 'DOC101, '),
+        # Codes without a separator are still in the list
+        ('DOC101DOC103', 'DOC101DOC103'),
+        # Anything else ends the list
+        ('DOC1xx, DOC201', 'DOC1'),
+        ('DOC101 and DOC103', 'DOC101 '),
+        ('DOC101, and DOC103', 'DOC101, '),
+        ('DOC101; DOC103', 'DOC101'),
+        ('DOC101, 103', 'DOC101, '),
+        ('DOC101, DOC, DOC103', 'DOC101, '),
+        ('DOC101 # noqa: DOC103', 'DOC101 '),
+        # The text must start with a code
+        ('', None),
+        (' DOC101', None),
+        (',DOC101', None),
+        ('(DOC101)', None),
+        ('101', None),
+        ('DOC', None),
+        ('see DOC101', None),
+        ('DOC-101', None),
+    ],
+)
+def testNoqaCodeListPattern(text: str, expected: str | None) -> None:
+    match = NOQA_CODE_LIST_PATTERN.match(text)
+    assert (match.group(0) if match else None) == expected
 
 
 @pytest.mark.parametrize(
@@ -172,10 +162,10 @@ def testDocCodePattern_nonAsciiCharNextToInvalidCode(char: str) -> None:
         ),
         (
             '# comment before NOQA : DOC301 extra DOC302',
-            {'DOC301', 'DOC302'},
+            {'DOC301'},
         ),
         (
-            '# comment before NOQA : DOC301 extra DOC302, and DOC5',
+            '# comment before NOQA : DOC301, DOC302 DOC5, and DOC6',
             {'DOC301', 'DOC302', 'DOC5'},
         ),
         (
@@ -203,79 +193,153 @@ def testParseNoqaComment(comment: str, expected: set[str]) -> None:
 @pytest.mark.parametrize(
     ('codeText', 'expected'),
     [
-        # Too many digits: not a pydoclint code, so nothing may match
+        # Commas and whitespace separate codes
+        ('DOC101,DOC103', {'DOC101', 'DOC103'}),
+        ('DOC101 DOC103', {'DOC101', 'DOC103'}),
+        ('DOC101\tDOC103', {'DOC101', 'DOC103'}),
+        ('DOC101 ,\t, DOC103,', {'DOC101', 'DOC103'}),
+        # An explanation after the last code
+        ('DOC101, DOC103 the reason', {'DOC101', 'DOC103'}),
+        ('DOC101, DOC103: the reason', {'DOC101', 'DOC103'}),
+        ('DOC101, DOC103. The reason', {'DOC101', 'DOC103'}),
+        ('DOC101, DOC103 (the reason)', {'DOC101', 'DOC103'}),
+        ('DOC101, DOC103 # the reason', {'DOC101', 'DOC103'}),
+        ('DOC101,DOC103这里不需要', {'DOC101', 'DOC103'}),
+        ('DOC101 , DOC103は不要', {'DOC101', 'DOC103'}),
+        ('DOC101, DOC103은 제외', {'DOC101', 'DOC103'}),
+        # The list ends at the first thing that is not a code
+        ('DOC101 and DOC103', {'DOC101'}),
+        ('DOC101, and DOC103', {'DOC101'}),
+        ('DOC101;DOC103', {'DOC101'}),
+        ('DOC101/DOC103', {'DOC101'}),
+        ('DOC101, 1, DOC103', {'DOC101'}),
+        ('DOC101, DOC, DOC103', {'DOC101'}),
+        ('DOC101 # noqa: DOC103', {'DOC101'}),
+        ('DOC101和DOC103', {'DOC101'}),
+        ('DOC101 和 DOC103', {'DOC101'}),
+        ('DOC101и DOC103', {'DOC101'}),
+        # Nothing counts if the list doesn't start right after the colon
+        ('see DOC101', set()),
+        ('(DOC101)', set()),
+        ('`DOC101`', set()),
+        (',DOC101', set()),
+        ('忽略DOC101', set()),
+        ('# noqa: DOC101', set()),
+        ('', set()),
+        (' ', set()),
+        (',', set()),
+        # Codes of other linters are skipped, but don't end the list
+        ('F401, DOC101', {'DOC101'}),
+        ('F401 DOC101 E501 DOC103', {'DOC101', 'DOC103'}),
+        ('F401, E501', set()),
+        # So are codes that only contain a DOC code
         ('DOC1010', set()),
-        ('DOC10101', set()),
         ('DOC' + '1' * 50, set()),
-        ('doc1010', set()),
-        ('DOC1010xx', set()),
-        ('DOC1010, DOC1030', set()),
-        # Too few digits, or digits that don't follow "DOC" directly
+        ('DOC1010, DOC103', {'DOC103'}),
+        ('DOC103, DOC1010', {'DOC103'}),
+        ('XDOC101', set()),
+        ('XDOC101, DOC103', {'DOC103'}),
+        ('PYDOC1', set()),
+        # Codes without a separator count as one code, which doesn't exist
+        ('DOC101DOC103', set()),
+        ('DOC101xDOC103', set()),
+        ('DOC101F401', set()),
+        ('DOC101DOC103, DOC201', {'DOC201'}),
+        # Letters after the digits end the list too
+        ('DOC1xx', {'DOC1'}),
+        ('DOC1XX', {'DOC1'}),
+        ('DOC10x', {'DOC10'}),
+        ('DOC201, DOC1xx', {'DOC201', 'DOC1'}),
+        ('DOC1xx, DOC201', {'DOC1'}),
+        # Not codes
         ('DOC', set()),
         ('DOCxxx', set()),
         ('DOC 101', set()),
         ('DOC-101', set()),
         ('DOC_101', set()),
-        # The tail of another linter's code
-        ('XDOC101', set()),
-        ('xdoc101', set()),
-        ('PYDOC1', set()),
-        ('1DOC101', set()),
-        # An incomplete code must not hide its valid neighbors
-        ('DOC1010, DOC103', {'DOC103'}),
-        ('DOC103, DOC1010', {'DOC103'}),
-        ('XDOC101, DOC103', {'DOC103'}),
-        ('DOC103, XDOC101', {'DOC103'}),
-        ('DOC1010, DOC101', {'DOC101'}),
-        ('XDOC101, DOC101', {'DOC101'}),
-        # Placeholder letters stand for a whole category
-        ('DOC1xx', {'DOC1'}),
-        ('DOC1XX', {'DOC1'}),
-        ('doc1xx', {'DOC1'}),
-        ('DOC10x', {'DOC10'}),
-        ('DOC1xx, DOC2xx', {'DOC1', 'DOC2'}),
-        ('DOC1xx, DOC203', {'DOC1', 'DOC203'}),
-        # Non-ASCII text next to a code, without a space in between
-        ('DOC101这里不需要', {'DOC101'}),
-        ('忽略DOC101', {'DOC101'}),
-        ('忽略DOC101这里不需要', {'DOC101'}),
-        ('DOC101和DOC103', {'DOC101', 'DOC103'}),
-        ('DOC101は不要', {'DOC101'}),
-        ('DOC101은 제외', {'DOC101'}),
-        ('DOC101и DOC103', {'DOC101', 'DOC103'}),
-        ('DOC1这一类', {'DOC1'}),
-        ('DOC1010这里不需要', set()),
-        ('忽略XDOC101', set()),
-        # Separators and punctuation
-        ('DOC101,DOC103', {'DOC101', 'DOC103'}),
-        ('DOC101 DOC103', {'DOC101', 'DOC103'}),
-        ('DOC101\tDOC103', {'DOC101', 'DOC103'}),
-        ('DOC101;DOC103', {'DOC101', 'DOC103'}),
-        ('DOC101/DOC103', {'DOC101', 'DOC103'}),
-        ('DOC101\u3001DOC103', {'DOC101', 'DOC103'}),  # ideographic comma
-        ('DOC101\uff0cDOC103', {'DOC101', 'DOC103'}),  # fullwidth comma
-        ('DOC101\u00a0DOC103', {'DOC101', 'DOC103'}),  # no-break space
-        ('(DOC101)', {'DOC101'}),
-        ('[DOC101]', {'DOC101'}),
-        ('`DOC101`', {'DOC101'}),
-        ('DOC101.', {'DOC101'}),
-        ('DOC101: the reason', {'DOC101'}),
-        ('DOC101 # another comment', {'DOC101'}),
-        # Repeated and overlapping codes
-        ('DOC101, DOC101', {'DOC101'}),
-        ('DOC101, doc101', {'DOC101'}),
+        # Case, repeated and overlapping codes
+        ('doc101, Doc103', {'DOC101', 'DOC103'}),
+        ('DOC101, DOC101, doc101', {'DOC101'}),
         ('DOC1, DOC10, DOC101', {'DOC1', 'DOC10', 'DOC101'}),
-        # Nothing after the colon
-        ('', set()),
-        (' ', set()),
-        (',', set()),
     ],
 )
-@pytest.mark.parametrize('noqa', ['# noqa: ', '# noqa:', '# reason NOQA : '])
-def testParseNoqaComment_codeBoundaries(
+@pytest.mark.parametrize(
+    'noqa', ['# noqa: ', '# noqa:', '# noqa:  \t', '# reason NOQA : ']
+)
+def testParseNoqaComment_codeList(
         noqa: str, codeText: str, expected: set[str]
 ) -> None:
     assert parseNoqaComment(noqa + codeText) == expected
+
+
+@pytest.mark.parametrize(
+    ('chars', 'expected'),
+    [
+        (',' + string.whitespace, {'DOC101', 'DOC103'}),
+        (NON_ASCII_WHITESPACE, {'DOC101', 'DOC103'}),
+        (ASCII_LETTERS_AND_DIGITS, set()),
+        (string.punctuation.replace(',', ''), {'DOC101'}),
+        (NON_ASCII_CHARS, {'DOC101'}),
+    ],
+    ids=[
+        'separators',
+        'non-ASCII whitespace',
+        'letters and digits',
+        'punctuation',
+        'non-ASCII characters',
+    ],
+)
+def testParseNoqaComment_charBetweenCodes(
+        chars: str | list[str], expected: set[str]
+) -> None:
+    actual = {c: parseNoqaComment(f'# noqa: DOC101{c}DOC103') for c in chars}
+    assert actual == dict.fromkeys(chars, expected)
+
+
+@pytest.mark.parametrize(
+    ('chars', 'expected'),
+    [
+        (string.whitespace, {'DOC101'}),
+        (NON_ASCII_WHITESPACE, {'DOC101'}),
+        (ASCII_LETTERS_AND_DIGITS + string.punctuation, set()),
+        (NON_ASCII_CHARS, set()),
+    ],
+    ids=[
+        'whitespace',
+        'non-ASCII whitespace',
+        'other ASCII characters',
+        'non-ASCII characters',
+    ],
+)
+def testParseNoqaComment_charBeforeFirstCode(
+        chars: str | list[str], expected: set[str]
+) -> None:
+    actual = {c: parseNoqaComment(f'# noqa:{c}DOC101') for c in chars}
+    assert actual == dict.fromkeys(chars, expected)
+
+
+@pytest.mark.parametrize(
+    ('chars', 'expected'),
+    [
+        (string.digits, set()),
+        (string.ascii_letters, {'DOC101'}),
+        (string.punctuation + string.whitespace, {'DOC101'}),
+        (NON_ASCII_WHITESPACE, {'DOC101'}),
+        (NON_ASCII_CHARS, {'DOC101'}),
+    ],
+    ids=[
+        'digits',
+        'letters',
+        'punctuation and whitespace',
+        'non-ASCII whitespace',
+        'non-ASCII characters',
+    ],
+)
+def testParseNoqaComment_charAfterLastCode(
+        chars: str | list[str], expected: set[str]
+) -> None:
+    actual = {c: parseNoqaComment(f'# noqa: DOC101{c}') for c in chars}
+    assert actual == dict.fromkeys(chars, expected)
 
 
 @pytest.mark.parametrize('code', ALL_CODES)
@@ -285,8 +349,12 @@ def testParseNoqaComment_codeBoundaries(
         ('{code}', True),
         ('{code}这里不需要', True),
         ('{code}x', True),
+        ('{code} the reason', True),
+        ('F401, {code}', True),
         ('{code}0', False),
         ('X{code}', False),
+        ('{code}F401', False),
+        ('see {code}', False),
     ],
 )
 def testNoqaCommentSuppressesOnlyItsOwnCode(

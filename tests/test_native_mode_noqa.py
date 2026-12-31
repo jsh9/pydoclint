@@ -1,3 +1,4 @@
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -6,9 +7,33 @@ from click.testing import CliRunner
 
 from pydoclint.main import _checkFile
 from pydoclint.main import main as cliMain
+from tests.test_flake8_entry import runRealFlake8
 
 DATA_DIR = Path(__file__).parent / 'test_data' / 'noqa'
 STYLES = ('google', 'numpy', 'sphinx')
+
+# Codes that must still be reported for each function in `code_boundaries.py`
+CODES_LEFT_BY_FUNCTION: dict[str, set[str]] = {
+    'noComment': {'DOC101', 'DOC103'},
+    'exactCode': {'DOC103'},
+    'commaBetweenCodes': set(),
+    'spaceBetweenCodes': set(),
+    'prefix': set(),
+    'placeholder': set(),
+    'codeAfterPlaceholder': {'DOC101', 'DOC103'},
+    'otherLinterCodeFirst': {'DOC101'},
+    'reasonAfterCodes': set(),
+    'wordBetweenCodes': {'DOC103'},
+    'semicolonBetweenCodes': {'DOC103'},
+    'nonAsciiBetweenCodes': {'DOC103'},
+    'nonAsciiAfterCodes': set(),
+    'nothingBetweenCodes': {'DOC101', 'DOC103'},
+    'tooManyDigits': {'DOC101'},
+    'letterBeforeCode': {'DOC101'},
+    'reasonBeforeCodes': {'DOC101', 'DOC103'},
+    'nonAsciiBeforeCode': {'DOC101', 'DOC103'},
+    'noCodes': {'DOC101', 'DOC103'},
+}
 
 
 @pytest.mark.parametrize('style', STYLES)
@@ -94,21 +119,7 @@ def testNativeModeCliDefinitionNoqa(style: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ('funcName', 'expectedCodes'),
-    [
-        ('noComment', {'DOC101', 'DOC103'}),
-        ('exactCode', {'DOC103'}),
-        ('exactCodes', set()),
-        ('prefix', set()),
-        ('placeholder', set()),
-        ('placeholderOfOtherCategory', {'DOC101', 'DOC103'}),
-        ('tooManyDigits', {'DOC101', 'DOC103'}),
-        ('otherLinterCode', {'DOC101', 'DOC103'}),
-        ('validAfterTooManyDigits', {'DOC101'}),
-        ('nonAsciiAfterCode', set()),
-        ('nonAsciiBeforeCode', {'DOC101'}),
-        ('nonAsciiBetweenCodes', set()),
-    ],
+    ('funcName', 'expectedCodes'), CODES_LEFT_BY_FUNCTION.items()
 )
 @pytest.mark.parametrize('location', ['docstring', 'definition'])
 def testNativeModeNoqaCodeBoundaries(
@@ -123,3 +134,27 @@ def testNativeModeNoqaCodeBoundaries(
     codes = [v.fullErrorCode for v in violations if f'`{funcName}`' in str(v)]
 
     assert sorted(codes) == sorted(expectedCodes)
+
+
+def testNativeModeNoqaMatchesFlake8(tmp_path: Path) -> None:
+    result = runRealFlake8(
+        tmp_path,
+        sourcePath=DATA_DIR / 'code_boundaries.py',
+        configLines=['style = google'],
+    )
+    assert result.stderr == ''
+
+    actual: dict[str, set[str]] = {
+        funcName: set() for funcName in CODES_LEFT_BY_FUNCTION
+    }
+    for code, funcName in re.findall(
+        r' (DOC\d{3}) Function `(\w+)`', result.stdout
+    ):
+        actual[funcName].add(code)
+
+    # flake8 takes a comment without a list of codes for a blanket suppression
+    blanket: dict[str, set[str]] = {
+        funcName: set()
+        for funcName in ('reasonBeforeCodes', 'nonAsciiBeforeCode', 'noCodes')
+    }
+    assert actual == CODES_LEFT_BY_FUNCTION | blanket

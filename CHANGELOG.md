@@ -5,6 +5,13 @@
 - Fixed
   - Native `# noqa` comments no longer suppress violations by matching only
     part of a code, such as `DOC101` inside `DOC1010` or `XDOC101` (#358)
+- Changed
+  - Native mode reads the codes in `# noqa` comments by the same rule as
+    _flake8_: they come right after the colon, separated by commas or
+    whitespace, and the list ends at the first thing that isn't a code. Some
+    comments suppress less than before: `# noqa: DOC101 and DOC103` and
+    `# noqa: DOC101;DOC103` only suppress `DOC101`, and `# noqa: see DOC101`
+    suppresses nothing (#360)
 - Maintenance
   - Updated `actions/checkout` and `actions/setup-python` from v3 to v7 in the
     GitHub workflows, because v3 runs on Node 16, which is end-of-life (#318)

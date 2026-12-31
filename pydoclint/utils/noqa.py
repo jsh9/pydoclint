@@ -13,18 +13,27 @@ if TYPE_CHECKING:
 
 ALLOWED_NOQA_LOCATIONS = {'definition', 'docstring'}
 
-# A code must not be cut out of a longer one, such as `DOC101` in `DOC1010` or
-# `XDOC101`. `\b` is too strict for this: it also rejects a code followed by
-# letters (`DOC1xx`), or next to non-ASCII text without a space in between,
-# because Python counts such characters as word characters.
-DOC_CODE_PATTERN = re.compile(
-    r'(?<![A-Za-z0-9])DOC\d{1,3}(?!\d)', flags=re.IGNORECASE
+# Native mode reads the codes of a noqa comment by the same rule as flake8:
+# they come right after the colon, separated by commas or whitespace, and the
+# list ends at the first thing that is not a code. The list can also have codes
+# of other linters, so the pattern accepts them too.
+NOQA_CODE_LIST_PATTERN = re.compile(
+    r'(?:[A-Z]+[0-9]+[,\s]*)+', flags=re.IGNORECASE
 )
+NOQA_CODE_SEPARATOR_PATTERN = re.compile(r'[,\s]+')
+
+# Meant for `fullmatch()` on one item of the list. A code with fewer than three
+# digits stands for every code that starts with it.
+DOC_CODE_PATTERN = re.compile(r'DOC[0-9]{1,3}', flags=re.IGNORECASE)
 
 
 def parseNoqaComment(comment: str) -> set[str]:
     """
     Extract DOCxxx violation codes from a ``# noqa`` style comment.
+
+    The codes must come right after the colon, separated by commas or
+    whitespace. The list ends at the first thing that is not a code, as in
+    flake8.
 
     Parameters
     ----------
@@ -34,7 +43,7 @@ def parseNoqaComment(comment: str) -> set[str]:
     Returns
     -------
     set[str]
-        A set of uppercase DOC error codes found in the comment.
+        A set of uppercase DOC error codes listed in the comment.
     """
     commentBody = comment.lstrip('#').strip()
     if not commentBody:
@@ -49,10 +58,14 @@ def parseNoqaComment(comment: str) -> set[str]:
     if not remainder.startswith(':'):
         return set()
 
-    remainder = remainder[1:]
+    codeList = NOQA_CODE_LIST_PATTERN.match(remainder[1:].lstrip())
+    if codeList is None:
+        return set()
+
     return {
-        match.group(0).upper()
-        for match in DOC_CODE_PATTERN.finditer(remainder)
+        item.upper()
+        for item in NOQA_CODE_SEPARATOR_PATTERN.split(codeList.group(0))
+        if DOC_CODE_PATTERN.fullmatch(item)
     }
 
 
