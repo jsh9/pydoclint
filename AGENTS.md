@@ -116,5 +116,7 @@ function signatures. The core architecture consists of:
 
 1. When writing tests, use pytest.parametrized. Use "flat" test functions
    instead of using classes.
-2. Use camelCase in this repo
-3. Add type hints wherever possible
+2. Give every test function that you add or change a docstring that explains
+   what it tests.
+3. Use camelCase in this repo
+4. Add type hints wherever possible
