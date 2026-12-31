@@ -91,3 +91,35 @@ def testNativeModeCliDefinitionNoqa(style: str) -> None:
     assert 'funcDocstringComment' in result.output
     assert 'DOC103: Function `funcDefinitionComment`' not in result.output
     assert 'DOC101: Function `funcDefinitionComment`' in result.output
+
+
+@pytest.mark.parametrize(
+    ('funcName', 'expectedCodes'),
+    [
+        ('noComment', {'DOC101', 'DOC103'}),
+        ('exactCode', {'DOC103'}),
+        ('exactCodes', set()),
+        ('prefix', set()),
+        ('placeholder', set()),
+        ('placeholderOfOtherCategory', {'DOC101', 'DOC103'}),
+        ('tooManyDigits', {'DOC101', 'DOC103'}),
+        ('otherLinterCode', {'DOC101', 'DOC103'}),
+        ('validAfterTooManyDigits', {'DOC101'}),
+        ('nonAsciiAfterCode', set()),
+        ('nonAsciiBeforeCode', {'DOC101'}),
+        ('nonAsciiBetweenCodes', set()),
+    ],
+)
+@pytest.mark.parametrize('location', ['docstring', 'definition'])
+def testNativeModeNoqaCodeBoundaries(
+        location: str, funcName: str, expectedCodes: set[str]
+) -> None:
+    violations = _checkFile(
+        filename=DATA_DIR / 'code_boundaries.py',
+        style='google',
+        nativeModeNoqaLocation=location,
+    )
+
+    codes = [v.fullErrorCode for v in violations if f'`{funcName}`' in str(v)]
+
+    assert sorted(codes) == sorted(expectedCodes)

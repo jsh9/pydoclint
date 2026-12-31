@@ -3,8 +3,8 @@
 ## [Unreleased]
 
 - Fixed
-  - Native `# noqa` comments no longer suppress violations by matching
-    only part of a code, such as `DOC101` inside `DOC1010`.
+  - Native `# noqa` comments no longer suppress violations by matching only
+    part of a code, such as `DOC101` inside `DOC1010` or `XDOC101` (#358)
 
 ## [0.12.1] - 2026-12-24
 

@@ -12,7 +12,14 @@ if TYPE_CHECKING:
     from pydoclint.utils.ast_types import ClassOrFunctionDef
 
 ALLOWED_NOQA_LOCATIONS = {'definition', 'docstring'}
-DOC_CODE_PATTERN = re.compile(r'\bDOC\d{1,3}\b', flags=re.IGNORECASE)
+
+# A code must not be cut out of a longer one, such as `DOC101` in `DOC1010` or
+# `XDOC101`. `\b` is too strict for this: it also rejects a code followed by
+# letters (`DOC1xx`), or next to non-ASCII text without a space in between,
+# because Python counts such characters as word characters.
+DOC_CODE_PATTERN = re.compile(
+    r'(?<![A-Za-z0-9])DOC\d{1,3}(?!\d)', flags=re.IGNORECASE
+)
 
 
 def parseNoqaComment(comment: str) -> set[str]:
