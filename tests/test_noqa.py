@@ -4,8 +4,8 @@ from textwrap import dedent
 import pytest
 
 from pydoclint.utils.noqa import (
-    DOC_CODE_PATTERN,
-    NOQA_CODE_LIST_PATTERN,
+    DOC_CODE_REGEX_PATTERN,
+    NOQA_CODE_LIST_REGEX_PATTERN,
     codeIsSuppressed,
     collectNoqaCodesByLine,
     parseNoqaComment,
@@ -74,10 +74,10 @@ NON_ASCII_WHITESPACE: list[str] = [
 )
 def testDocCodePattern(text: str, isCode: bool) -> None:
     """
-    Ensure DOC_CODE_PATTERN accepts a text only if the whole text is one DOC
-    code.
+    Ensure DOC_CODE_REGEX_PATTERN accepts a text only if the whole text is one
+    DOC code.
     """
-    assert bool(DOC_CODE_PATTERN.fullmatch(text)) is isCode
+    assert bool(DOC_CODE_REGEX_PATTERN.fullmatch(text)) is isCode
 
 
 @pytest.mark.parametrize(
@@ -93,7 +93,7 @@ def testDocCodePattern_everyNumber(numDigits: int, isCode: bool) -> None:
     wrong = [
         code
         for code in codes
-        if bool(DOC_CODE_PATTERN.fullmatch(code)) is not isCode
+        if bool(DOC_CODE_REGEX_PATTERN.fullmatch(code)) is not isCode
     ]
     assert wrong == []
 
@@ -109,8 +109,8 @@ def testDocCodePattern_extraChar(code: str, char: str) -> None:
     """
     # Only an ASCII digit can extend a code, and only up to three digits
     isLongerCode = char in string.digits and code != 'DOC101'
-    assert bool(DOC_CODE_PATTERN.fullmatch(code + char)) is isLongerCode
-    assert DOC_CODE_PATTERN.fullmatch(char + code) is None
+    assert bool(DOC_CODE_REGEX_PATTERN.fullmatch(code + char)) is isLongerCode
+    assert DOC_CODE_REGEX_PATTERN.fullmatch(char + code) is None
 
 
 @pytest.mark.parametrize(
@@ -150,10 +150,10 @@ def testDocCodePattern_extraChar(code: str, char: str) -> None:
 )
 def testNoqaCodeListPattern(text: str, expected: str | None) -> None:
     """
-    Ensure NOQA_CODE_LIST_PATTERN takes codes of any linter from the start of a
-    text, and stops at the first thing that is not a code.
+    Ensure NOQA_CODE_LIST_REGEX_PATTERN takes codes of any linter from the
+    start of a text, and stops at the first thing that is not a code.
     """
-    match = NOQA_CODE_LIST_PATTERN.match(text)
+    match = NOQA_CODE_LIST_REGEX_PATTERN.match(text)
     assert (match.group(0) if match else None) == expected
 
 

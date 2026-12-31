@@ -17,14 +17,14 @@ ALLOWED_NOQA_LOCATIONS = {'definition', 'docstring'}
 # they come right after the colon, separated by commas or whitespace, and the
 # list ends at the first thing that is not a code. The list can also have codes
 # of other linters, so the pattern accepts them too.
-NOQA_CODE_LIST_PATTERN = re.compile(
+NOQA_CODE_LIST_REGEX_PATTERN = re.compile(
     r'(?:[A-Z]+[0-9]+[,\s]*)+', flags=re.IGNORECASE
 )
-NOQA_CODE_SEPARATOR_PATTERN = re.compile(r'[,\s]+')
+NOQA_CODE_SEPARATOR_REGEX_PATTERN = re.compile(r'[,\s]+')
 
 # Meant for `fullmatch()` on one item of the list. A code with fewer than three
 # digits stands for every code that starts with it.
-DOC_CODE_PATTERN = re.compile(r'DOC[0-9]{1,3}', flags=re.IGNORECASE)
+DOC_CODE_REGEX_PATTERN = re.compile(r'DOC[0-9]{1,3}', flags=re.IGNORECASE)
 
 
 def parseNoqaComment(comment: str) -> set[str]:
@@ -58,14 +58,14 @@ def parseNoqaComment(comment: str) -> set[str]:
     if not remainder.startswith(':'):
         return set()
 
-    codeList = NOQA_CODE_LIST_PATTERN.match(remainder[1:].lstrip())
+    codeList = NOQA_CODE_LIST_REGEX_PATTERN.match(remainder[1:].lstrip())
     if codeList is None:
         return set()
 
     return {
         item.upper()
-        for item in NOQA_CODE_SEPARATOR_PATTERN.split(codeList.group(0))
-        if DOC_CODE_PATTERN.fullmatch(item)
+        for item in NOQA_CODE_SEPARATOR_REGEX_PATTERN.split(codeList.group(0))
+        if DOC_CODE_REGEX_PATTERN.fullmatch(item)
     }
 
 
