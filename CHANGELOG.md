@@ -3,8 +3,10 @@
 ## [Unreleased]
 
 - Fixed
-  - Native `# noqa` comments no longer suppress violations by matching only
-    part of a code, such as `DOC101` inside `DOC1010` or `XDOC101` (#358)
+  - In native mode, a longer code that contains a violation's code no longer
+    suppresses it. For example, `# noqa: DOC1010` and `# noqa: XDOC101` don't
+    suppress `DOC101` anymore. This also means that codes need a separator: in
+    `# noqa: DOC101DOC103`, only `DOC101` counts (#359)
 - Maintenance
   - Updated `actions/checkout` and `actions/setup-python` from v3 to v7 in the
     GitHub workflows, because v3 runs on Node 16, which is end-of-life (#318)

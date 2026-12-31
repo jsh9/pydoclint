@@ -1,4 +1,3 @@
-import re
 import string
 from textwrap import dedent
 
@@ -16,10 +15,9 @@ ALL_CODES: list[str] = [
     Violation(line=0, code=code).fullErrorCode for code in VIOLATION_CODES
 ]
 
-# Characters that `\b` treats as part of a word, although they are not ASCII
-NON_ASCII_WORD_CHARS: list[str] = [
+NON_ASCII_LETTERS: list[str] = [
     '\u00e9',  # Latin small letter e with acute
-    '\u00b2',  # superscript two: a word character, but not a decimal digit
+    '\u0131',  # Turkish dotless i: equal to "I" if a regex ignores case
     '\u0434',  # Cyrillic letter
     '\u05d0',  # Hebrew letter
     '\u0e01',  # Thai letter
@@ -76,6 +74,11 @@ def _findCodes(text: str) -> list[tuple[int, str]]:
         ('xDOC1', []),
         ('1DOC101', []),
         ('DOCDOC101', []),
+        # Codes without a separator: only the first one counts, because the
+        # next one comes right after a digit or letter
+        ('DOC101DOC103', [(0, 'DOC101')]),
+        ('DOC1xxDOC2xx', [(0, 'DOC1')]),
+        ('F401DOC101', []),
         # A rejected candidate must not hide the next code
         ('DOC1010 DOC103', [(8, 'DOC103')]),
         ('XDOC101 DOC103', [(8, 'DOC103')]),
@@ -142,13 +145,14 @@ def testDocCodePattern_sixOrMoreDigits(numDigits: int) -> None:
 @pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
 def testDocCodePattern_asciiCharBeforeCode(code: str, char: str) -> None:
     """
-    Test putting one ASCII character directly before a code.
+    Test putting one printable ASCII character directly before a code.
 
     - A letter or digit makes it something else, so there is no match. For
       example, XDOC101 and 1DOC101 are not pydoclint codes.
     - Any other character doesn't matter, so the code is still found. For
       example, "(DOC101" and ",DOC101" both contain DOC101.
     """
+    expected: list[tuple[int, str]]
     expected = [] if char.isalnum() else [(1, code)]
     assert _findCodes(char + code) == expected
 
@@ -157,7 +161,7 @@ def testDocCodePattern_asciiCharBeforeCode(code: str, char: str) -> None:
 @pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
 def testDocCodePattern_asciiCharAfterCode(code: str, char: str) -> None:
     """
-    Test putting one ASCII character directly after a code.
+    Test putting one printable ASCII character directly after a code.
 
     - After a code with one or two digits, another digit makes a longer code.
       For example, DOC10 and "1" give DOC101.
@@ -177,31 +181,50 @@ def testDocCodePattern_asciiCharAfterCode(code: str, char: str) -> None:
     assert _findCodes(code + char) == expected
 
 
-@pytest.mark.parametrize('char', NON_ASCII_WORD_CHARS)
+@pytest.mark.parametrize('char', NON_ASCII_LETTERS)
 @pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
 def testDocCodePattern_nonAsciiCharNextToCode(code: str, char: str) -> None:
     """
-    Test putting a non-ASCII letter directly before or after a code, or between
-    two codes.
+    Test putting a non-ASCII letter directly before a code, directly after it,
+    on both sides of it, or between two codes.
 
     The letter doesn't matter, so every code is still found. For example, with
-    "é" as the letter, "éDOC101", "DOC101é", and "DOC101éDOC103" all work.
+    "é" as the letter, "éDOC101", "DOC101é", and "éDOC101é" all contain DOC101,
+    and "DOC101éDOC103" contains both codes.
     """
-    # TODO: Remove this test once native mode follows flake8's rule. Then only
+    # TODO: Remove this test once native mode follows flake8's rule, and change
+    #  the other tests that have non-ASCII text next to a code. Then only
     #  "DOC101é" still works as described here: "éDOC101" has no code, and
     #  "DOC101éDOC103" only has DOC101.
     #  https://github.com/jsh9/pydoclint/pull/360
-    assert re.fullmatch(r'\w', char)  # guards the premise of this test
     assert _findCodes(char + code) == [(1, code)]
     assert _findCodes(code + char) == [(0, code)]
     assert _findCodes(f'{char}{code}{char}') == [(1, code)]
-    assert _findCodes(f'{code}{char}{code}') == [
+    assert _findCodes(f'{code}{char}DOC103') == [
         (0, code),
-        (len(code) + 1, code),
+        (len(code) + 1, 'DOC103'),
     ]
 
 
-@pytest.mark.parametrize('char', NON_ASCII_WORD_CHARS)
+def testDocCodePattern_everyNonAsciiCharNextToCode() -> None:
+    """
+    Test putting every non-ASCII character up to U+FFFF, which covers most
+    languages in use today, directly before or after DOC101.
+
+    DOC101 is still found, as in "éDOC101" and "DOC101é". The only exception is
+    a digit of another script directly after it, such as the fullwidth digit
+    one (U+FF11). It counts as a fourth digit, like the last one of DOC1010.
+    """
+    for codePoint in range(0x80, 0x10000):
+        char = chr(codePoint)
+        assert _findCodes(char + 'DOC101') == [(1, 'DOC101')]
+        if char.isdecimal():
+            assert _findCodes('DOC101' + char) == []
+        else:
+            assert _findCodes('DOC101' + char) == [(0, 'DOC101')]
+
+
+@pytest.mark.parametrize('char', NON_ASCII_LETTERS)
 def testDocCodePattern_nonAsciiCharNextToInvalidCode(char: str) -> None:
     """
     Test putting a non-ASCII letter directly around an invalid code.
@@ -245,6 +268,10 @@ def testDocCodePattern_nonAsciiCharNextToInvalidCode(char: str) -> None:
             {'DOC2'},
         ),
         (
+            '# DOC101 comes before noqa: DOC103',
+            {'DOC103'},
+        ),
+        (
             '# noqa: F401, W503',
             set(),
         ),
@@ -260,8 +287,11 @@ def testDocCodePattern_nonAsciiCharNextToInvalidCode(char: str) -> None:
 )
 def testParseNoqaComment(comment: str, expected: set[str]) -> None:
     """
-    Ensure DOC codes are only read from a comment that has ``noqa`` and a
-    colon, and that codes of other linters are ignored.
+    Ensure DOC codes are only read after ``noqa`` and a colon, and that codes
+    of other linters are ignored.
+
+    For example, "# noqa: F401, DOC101" has the code DOC101, but "# noqa
+    DOC101" and "# DOC101" have none.
     """
     assert parseNoqaComment(comment) == expected
 
@@ -287,13 +317,17 @@ def testParseNoqaComment(comment: str, expected: set[str]) -> None:
         ('xdoc101', set()),
         ('PYDOC1', set()),
         ('1DOC101', set()),
-        # An incomplete code must not hide its valid neighbors
+        # An invalid code must not hide the valid code next to it
         ('DOC1010, DOC103', {'DOC103'}),
         ('DOC103, DOC1010', {'DOC103'}),
         ('XDOC101, DOC103', {'DOC103'}),
         ('DOC103, XDOC101', {'DOC103'}),
         ('DOC1010, DOC101', {'DOC101'}),
         ('XDOC101, DOC101', {'DOC101'}),
+        # Codes without a separator: only the first one counts
+        ('DOC101DOC103', {'DOC101'}),
+        ('DOC1xxDOC2xx', {'DOC1'}),
+        ('F401DOC101', set()),
         # Placeholder letters stand for a whole category
         ('DOC1xx', {'DOC1'}),
         ('DOC1XX', {'DOC1'}),
@@ -331,7 +365,7 @@ def testParseNoqaComment(comment: str, expected: set[str]) -> None:
         ('DOC101, DOC101', {'DOC101'}),
         ('DOC101, doc101', {'DOC101'}),
         ('DOC1, DOC10, DOC101', {'DOC1', 'DOC10', 'DOC101'}),
-        # Nothing after the colon
+        # No code after the colon
         ('', set()),
         (' ', set()),
         (',', set()),

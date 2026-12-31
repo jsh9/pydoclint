@@ -10,8 +10,8 @@ the docstring), so the expected result is the same for both values of
 `--native-mode-noqa-location`.
 
 The "nonAscii" functions put "é" directly next to a code. It stands for text in
-languages written without spaces between words. Python's regex counts all such
-characters as word characters, so there is no word boundary next to the code.
+languages written without spaces between words, such as Chinese. Such text must
+not hide the code.
 """
 
 
