@@ -1,11 +1,22 @@
 """
-Every function has the same comment on both lines where noqa can live, so that
-both values of `--native-mode-noqa-location` must give the same results.
+Functions that check which part of a `# noqa` comment counts as a code.
+
+`arg2` is missing from every docstring, so without a comment each function
+violates both DOC101 and DOC103. The first line of each docstring says which of
+the two pydoclint must still report, and why.
+
+Each comment is on both lines where it can live (the definition, and the end of
+the docstring), so the expected result is the same for both values of
+`--native-mode-noqa-location`.
+
+The "nonAscii" functions put "é" directly next to a code. It stands for text in
+languages written without spaces between words. Python's regex counts all such
+characters as word characters, so there is no word boundary next to the code.
 """
 
 
 def noComment(arg1: int, arg2: int) -> None:
-    """Do something.
+    """Report DOC101 and DOC103, because there is no comment.
 
     Args:
         arg1 (int): Documented argument.
@@ -15,7 +26,7 @@ def noComment(arg1: int, arg2: int) -> None:
 
 
 def exactCode(arg1: int, arg2: int) -> None:  # noqa: DOC101
-    """Do something.
+    """Report only DOC103, because the comment names only DOC101.
 
     Args:
         arg1 (int): Documented argument.
@@ -25,7 +36,7 @@ def exactCode(arg1: int, arg2: int) -> None:  # noqa: DOC101
 
 
 def exactCodes(arg1: int, arg2: int) -> None:  # noqa: DOC101, DOC103
-    """Do something.
+    """Report nothing, because the comment names both codes.
 
     Args:
         arg1 (int): Documented argument.
@@ -35,7 +46,7 @@ def exactCodes(arg1: int, arg2: int) -> None:  # noqa: DOC101, DOC103
 
 
 def prefix(arg1: int, arg2: int) -> None:  # noqa: DOC1
-    """Do something.
+    """Report nothing, because DOC1 covers every DOC1xx code.
 
     Args:
         arg1 (int): Documented argument.
@@ -45,7 +56,7 @@ def prefix(arg1: int, arg2: int) -> None:  # noqa: DOC1
 
 
 def placeholder(arg1: int, arg2: int) -> None:  # noqa: DOC1xx
-    """Do something.
+    """Report nothing, because DOC1xx means the same as DOC1.
 
     Args:
         arg1 (int): Documented argument.
@@ -55,7 +66,7 @@ def placeholder(arg1: int, arg2: int) -> None:  # noqa: DOC1xx
 
 
 def placeholderOfOtherCategory(arg1: int, arg2: int) -> None:  # noqa: DOC2xx
-    """Do something.
+    """Report DOC101 and DOC103, because DOC2xx covers neither.
 
     Args:
         arg1 (int): Documented argument.
@@ -65,7 +76,7 @@ def placeholderOfOtherCategory(arg1: int, arg2: int) -> None:  # noqa: DOC2xx
 
 
 def tooManyDigits(arg1: int, arg2: int) -> None:  # noqa: DOC1010, DOC1030
-    """Do something.
+    """Report DOC101 and DOC103, because DOC1010 is not DOC101.
 
     Args:
         arg1 (int): Documented argument.
@@ -75,7 +86,7 @@ def tooManyDigits(arg1: int, arg2: int) -> None:  # noqa: DOC1010, DOC1030
 
 
 def otherLinterCode(arg1: int, arg2: int) -> None:  # noqa: XDOC101, XDOC103
-    """Do something.
+    """Report DOC101 and DOC103, because XDOC101 is not DOC101.
 
     Args:
         arg1 (int): Documented argument.
@@ -85,7 +96,7 @@ def otherLinterCode(arg1: int, arg2: int) -> None:  # noqa: XDOC101, XDOC103
 
 
 def validAfterTooManyDigits(arg1: int, arg2: int) -> None:  # noqa: DOC1010, DOC103
-    """Do something.
+    """Report only DOC101, because DOC1010 is ignored but DOC103 is not.
 
     Args:
         arg1 (int): Documented argument.
@@ -94,31 +105,31 @@ def validAfterTooManyDigits(arg1: int, arg2: int) -> None:  # noqa: DOC1010, DOC
     pass
 
 
-def nonAsciiAfterCode(arg1: int, arg2: int) -> None:  # noqa: DOC101,DOC103这里不需要
-    """Do something.
+def nonAsciiAfterCode(arg1: int, arg2: int) -> None:  # noqa: DOC101, DOC103élan
+    """Report nothing, because "é" ends the code, unlike a digit.
 
     Args:
         arg1 (int): Documented argument.
 
-    """  # noqa: DOC101,DOC103这里不需要
+    """  # noqa: DOC101, DOC103élan
     pass
 
 
-def nonAsciiBeforeCode(arg1: int, arg2: int) -> None:  # noqa: 忽略DOC103
-    """Do something.
+def nonAsciiBeforeCode(arg1: int, arg2: int) -> None:  # noqa: caféDOC103
+    """Report only DOC101, because DOC103 may directly follow "é".
 
     Args:
         arg1 (int): Documented argument.
 
-    """  # noqa: 忽略DOC103
+    """  # noqa: caféDOC103
     pass
 
 
-def nonAsciiBetweenCodes(arg1: int, arg2: int) -> None:  # noqa: DOC101和DOC103
-    """Do something.
+def nonAsciiBetweenCodes(arg1: int, arg2: int) -> None:  # noqa: DOC101éDOC103
+    """Report nothing, because "é" separates the two codes.
 
     Args:
         arg1 (int): Documented argument.
 
-    """  # noqa: DOC101和DOC103
+    """  # noqa: DOC101éDOC103
     pass
