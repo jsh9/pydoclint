@@ -187,6 +187,10 @@ def testDocCodePattern_nonAsciiCharNextToCode(code: str, char: str) -> None:
     The letter doesn't matter, so every code is still found. For example, with
     "é" as the letter, "éDOC101", "DOC101é", and "DOC101éDOC103" all work.
     """
+    # TODO: Remove this test once native mode follows flake8's rule. Then only
+    #  "DOC101é" still works as described here: "éDOC101" has no code, and
+    #  "DOC101éDOC103" only has DOC101.
+    #  https://github.com/jsh9/pydoclint/pull/360
     assert re.fullmatch(r'\w', char)  # guards the premise of this test
     assert _findCodes(char + code) == [(1, code)]
     assert _findCodes(code + char) == [(0, code)]
