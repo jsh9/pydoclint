@@ -2611,6 +2611,13 @@ def testGenerateBareNameNote(qualifiedName: str, expected: str) -> None:
         # A function that yields and returns a value needs a generator
         ('typing.Generator', 'yield 1\n    return 2', True, False, True),
         ('typing.Iterator', 'yield 1\n    return 2', True, False, False),
+        (
+            'typing.Iterator',
+            'if x:\n        return\n\n    yield 1\n    return 2',
+            True,
+            False,
+            False,
+        ),
         # A placeholder body: the "Yields" section shows that it yields
         ('typing.Iterator', '...', True, True, True),
         ('typing.Iterator', '...', False, True, False),
@@ -2619,6 +2626,21 @@ def testGenerateBareNameNote(qualifiedName: str, expected: str) -> None:
         ('typing.Iterator', '...', True, False, False),
         ('typing.Iterator', 'return iter([1])', True, False, False),
         ('np.random.Generator', 'return rng', False, False, False),
+        # What a nested function yields or returns doesn't count
+        (
+            'typing.Generator',
+            'def inner():\n        yield 1\n\n    return inner()',
+            False,
+            False,
+            False,
+        ),
+        (
+            'typing.Iterator',
+            'def double(x):\n        return 2 * x\n\n    yield double(1)',
+            True,
+            False,
+            True,
+        ),
     ],
 )
 def testShouldUseBareName(
@@ -2633,8 +2655,17 @@ def testShouldUseBareName(
     ``typing.Iterator``) with the bare name (``Iterator``).
 
     That is only useful if the function yields, and if the bare name is a
-    correct annotation for it. For example, a function that yields and returns
-    a value needs ``Generator``, so ``Iterator`` is not correct.
+    correct annotation for it:
+
+    - A function with "yield" statements yields. If it also returns a value, it
+      needs ``Generator``, so ``Iterator`` is not correct. A "return" without a
+      value doesn't matter.
+    - Stub files and abstract methods (``hasPlaceholderBody``) usually have no
+      "yield" statements to look for. There, a "Yields" section
+      (``hasYieldsSection``) shows that the function yields, unless its body
+      has a "return" statement.
+    - Any other function without "yield" statements doesn't yield, even if it
+      has a "Yields" section.
     """
     node = ast.parse(f'def func() -> {qualifiedName}:\n    {body}').body[0]
     assert isinstance(node, ast.FunctionDef)

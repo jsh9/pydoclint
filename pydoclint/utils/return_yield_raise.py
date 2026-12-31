@@ -190,6 +190,18 @@ def hasBareReturnStatements(node: FuncOrAsyncFuncDef) -> bool:
     return _hasExpectedStatements(node, isThisNodeABareReturnStmt)
 
 
+def hasReturnStatementsWithValue(node: FuncOrAsyncFuncDef) -> bool:
+    """
+    Check whether the function node has return statements with something behind
+    the "return" (including "return None")
+    """
+
+    def isThisNodeAReturnStmtWithValue(node_: ast.AST) -> bool:
+        return isinstance(node_, ast.Return) and node_.value is not None
+
+    return _hasExpectedStatements(node, isThisNodeAReturnStmtWithValue)
+
+
 def hasRaiseStatements(node: FuncOrAsyncFuncDef) -> bool:
     """Check whether the function node has any raise statements"""
 

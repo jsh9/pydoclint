@@ -17,8 +17,8 @@
     fix the new violations, import the name directly (such as
     `from collections.abc import Iterator`) (#362)
   - As a result, `np.random.Generator` is no longer treated like
-    `typing.Generator`, so a missing "Returns" section is reported (`DOC203`
-    next to `DOC201`)
+    `typing.Generator`: without a "Returns" section, `DOC201` and `DOC203` are
+    reported, as for any other return type
 - Maintenance
   - Updated `actions/checkout` and `actions/setup-python` from v3 to v7 in the
     GitHub workflows, because v3 runs on Node 16, which is end-of-life (#318)

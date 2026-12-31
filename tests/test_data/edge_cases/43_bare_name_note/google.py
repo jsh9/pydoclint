@@ -5,10 +5,14 @@
 #     `typing.Iterator`. [...] please import it directly and write `Iterator`
 #     instead.)
 #
-# A violation should have the note only if following it helps, that is, if the
-# violation goes away after `typing.Iterator` is changed to `Iterator`. The
-# docstring of each function lists its expected violations, and says which of
-# them have the note and why.
+# A violation has the note if both of these are true:
+#
+# - The violation goes away after `typing.Iterator` is changed to `Iterator`.
+# - The function yields, and `Iterator` is a correct annotation for it. (If the
+#   function also returns a value, only `Generator` is correct.)
+#
+# The docstring of each function lists its expected violations, and says which
+# of them have the note and why.
 
 import typing
 from abc import ABC, abstractmethod
@@ -131,6 +135,51 @@ def needsGenerator(n: int) -> typing.Iterator[int]:
     return 'done'
 
 
+def mixedReturns(n: int) -> typing.Iterator[int]:
+    """Yield numbers and return a value, unless there are none.
+
+    Expected violations:
+        - DOC405
+
+    It doesn't have the note. One of the "return" statements has a value, so
+    the function has to be annotated with `Generator`, as above.
+
+    Args:
+        n (int): A number.
+
+    Yields:
+        int: A number.
+    """
+    if n == 0:
+        return
+
+    yield n
+    return 'done'
+
+
+def wholeAnnotationAsReturnType(n: int) -> typing.Iterator[int]:
+    """Yield numbers.
+
+    Expected violations:
+        - DOC203 (with the note)
+        - DOC403 (with the note)
+        - DOC404 (with the note)
+
+    Writing `Iterator` fixes all of them. In particular, the type in the
+    "Returns" section then matches the return annotation.
+
+    Args:
+        n (int): A number.
+
+    Returns:
+        Iterator[int]: An iterator.
+
+    Yields:
+        int: A number.
+    """
+    yield n
+
+
 def returnIterator(n: int) -> typing.Iterator[int]:
     """Return an iterator.
 
@@ -190,3 +239,21 @@ class MyClass(ABC):
             int: A number.
         """
         return iter([n])
+
+    def notAbstract(self, n: int) -> typing.Iterator[int]:
+        """Do nothing.
+
+        Expected violations:
+            - DOC201
+            - DOC203
+            - DOC403
+
+        None of them has the note. This has no body either, but it isn't an
+        abstract method, so it really doesn't yield.
+
+        Args:
+            n (int): A number.
+
+        Yields:
+            int: A number.
+        """

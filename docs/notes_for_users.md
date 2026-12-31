@@ -113,7 +113,8 @@ These are the names:
     elements of the tuple one by one
 - In class attribute annotations: `ClassVar` (see
   [`--only-attrs-with-ClassVar-are-treated-as-class-attrs`](https://jsh9.github.io/pydoclint/config_options.html#22---only-attrs-with-classvar-are-treated-as-class-attrs-shortform--oawcv-default-false))
-- As decorators: `@abstractmethod`, `@property`, and `@staticmethod`
+- As decorators: `@abstractmethod`, `@property` (both only as the outer-most
+  decorator), and `@staticmethod`
 
 For example, _pydoclint_ recognizes this return annotation:
 

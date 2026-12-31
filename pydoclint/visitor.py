@@ -55,6 +55,7 @@ from pydoclint.utils.unparser_custom import unparseName
 from pydoclint.utils.violation import Violation
 from pydoclint.utils.visitor_helper import (
     addMismatchedRaisesExceptionViolation,
+    addNoteToViolations,
     addStarsToDocstringArgsWhenApplicable,
     checkClassAttributesAgainstClassDocstring,
     checkDocArgsLengthAgainstCodeArgs,
@@ -338,11 +339,14 @@ class Visitor(ast.NodeVisitor):
                         returnViolations, yieldViolations = (
                             self.checkReturnsAndYields(node, parent_, doc)
                         )
-                        self.addBareNameNotes(
-                            node,
-                            parent_,
-                            doc,
-                            violationLists=[returnViolations, yieldViolations],
+                        returnViolations, yieldViolations = (
+                            self.addBareNameNotes(
+                                node,
+                                parent_,
+                                doc,
+                                returnViolations=returnViolations,
+                                yieldViolations=yieldViolations,
+                            )
                         )
                         if not self.skipCheckingRaises:
                             raiseViolations = self.checkRaises(
@@ -732,8 +736,9 @@ class Visitor(ast.NodeVisitor):
             parent: ast.AST,
             doc: Doc,
             *,
-            violationLists: list[list[Violation]],
-    ) -> None:
+            returnViolations: list[Violation],
+            yieldViolations: list[Violation],
+    ) -> tuple[list[Violation], list[Violation]]:
         """
         Add a note to the violations that would go away if the return
         annotation were a bare name (``Iterator[int]``) instead of a qualified
@@ -748,22 +753,31 @@ class Visitor(ast.NodeVisitor):
             hasYieldsSection=doc.hasYieldsSection,
             hasPlaceholderBody=self.hasPlaceholderBody,
         ):
-            return
+            return returnViolations, yieldViolations
 
-        returnViolations, yieldViolations = self.checkReturnsAndYields(
-            replaceReturnAnnotationName(node, getBareName(qualifiedName)),
-            parent,
-            doc,
+        remainingReturnViolations, remainingYieldViolations = (
+            self.checkReturnsAndYields(
+                replaceReturnAnnotationName(node, getBareName(qualifiedName)),
+                parent,
+                doc,
+            )
         )
-        codesWithBareName: set[int] = {
-            violation.code for violation in returnViolations + yieldViolations
+        remainingCodes: set[int] = {
+            violation.code
+            for violation in (
+                remainingReturnViolations + remainingYieldViolations
+            )
         }
 
         note: str = generateBareNameNote(qualifiedName)
-        for violations in violationLists:
-            for i, violation in enumerate(violations):
-                if violation.code not in codesWithBareName:
-                    violations[i] = violation.appendNote(note)
+        return (
+            addNoteToViolations(
+                returnViolations, note=note, exceptCodes=remainingCodes
+            ),
+            addNoteToViolations(
+                yieldViolations, note=note, exceptCodes=remainingCodes
+            ),
+        )
 
     def checkReturns(
             self,

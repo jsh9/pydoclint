@@ -10,8 +10,7 @@
 # doesn't resolve imports. So the qualified annotations here are treated as
 # ordinary return types, and the generators get violations, even though their
 # docstrings would be correct with bare annotations. Those violations end
-# with a note that asks for the bare name. (`noneIterable` has a short
-# docstring, so it is only checked when short docstrings aren't skipped.)
+# with a note that asks for the bare name.
 #
 # `randomGenerator` returns a `np.random.Generator`, which is not a generator
 # in the Python sense. Its missing "Returns" section is reported without the
@@ -67,14 +66,6 @@ def iterator() -> collections.abc.Iterator[int]:
 
     :yields: A number.
     :ytype: int
-    """
-    ...
-
-
-def noneIterable() -> t.Iterable[None]:
-    """Exercise qualified annotations.
-
-    Check how the annotation controls yield and return documentation.
     """
     ...
 

@@ -91,6 +91,11 @@ this one:
 > `typing.Iterator`. If this is the `Iterator` from `typing` or
 > `collections.abc`, please import it directly and write `Iterator` instead.)
 
+In stub files and abstract methods, a "Yields" section is enough to show that
+the function yields. If a function yields and also returns a value, only a
+qualified `Generator` gets the note, because `Iterator` would be wrong there
+too.
+
 The note says "if", because _pydoclint_ doesn't resolve imports. A class from
 another library that happens to have one of the six names, such as
 `numpy.random.Generator`, is treated like any other return type when it is

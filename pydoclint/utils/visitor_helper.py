@@ -29,8 +29,8 @@ from pydoclint.utils.return_anno import ReturnAnnotation
 from pydoclint.utils.return_yield_raise import (
     GENERATOR_NAMES,
     GeneratorAnnotationKind,
-    hasBareReturnStatements,
     hasReturnStatements,
+    hasReturnStatementsWithValue,
     hasYieldStatements,
 )
 from pydoclint.utils.special_methods import checkIsPropertyMethod
@@ -1194,14 +1194,16 @@ def shouldUseBareName(
     bool
         Whether the qualified name should be a bare name.
     """
-    hasReturnStmt: bool = hasReturnStatements(node)
-
     if not hasYieldStatements(node):
         # A placeholder body has no "yield" statements to look for, so the
         # "Yields" section is what shows that the function yields
-        return hasPlaceholderBody and hasYieldsSection and not hasReturnStmt
+        return (
+            hasPlaceholderBody
+            and hasYieldsSection
+            and not hasReturnStatements(node)
+        )
 
-    if hasReturnStmt and not hasBareReturnStatements(node):
+    if hasReturnStatementsWithValue(node):
         # The function yields and returns a value, so it needs a `Generator`
         # annotation (see DOC405). A bare `Iterator` would be wrong too.
         return getBareName(qualifiedName) in GENERATOR_NAMES
@@ -1212,6 +1214,23 @@ def shouldUseBareName(
 def getBareName(qualifiedName: str) -> str:
     """Get the last part of a qualified name"""
     return qualifiedName.rsplit('.', maxsplit=1)[-1]
+
+
+def addNoteToViolations(
+        violations: list[Violation],
+        *,
+        note: str,
+        exceptCodes: set[int],
+) -> list[Violation]:
+    """Add the note to each violation, except those with the given codes"""
+    newViolations: list[Violation] = []
+    for violation in violations:
+        if violation.code in exceptCodes:
+            newViolations.append(violation)
+        else:
+            newViolations.append(violation.appendNote(note))
+
+    return newViolations
 
 
 def generateBareNameNote(qualifiedName: str) -> str:
