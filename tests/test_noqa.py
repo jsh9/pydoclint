@@ -125,12 +125,29 @@ def testDocCodePattern_moreThanThreeDigits(numDigits: int) -> None:
         assert _findCodes(text) == []
 
 
+@pytest.mark.parametrize('numDigits', [6, 7, 8, 9, 10, 20, 50, 100, 1000])
+def testDocCodePattern_sixOrMoreDigits(numDigits: int) -> None:
+    """
+    Ensure "DOC" with six or more digits is not a code either.
+
+    There are too many such numbers to try them all, so this only tries the
+    ones that repeat a single digit, such as DOC000000 and DOC111111.
+    """
+    for digit in string.digits:
+        text = 'DOC' + digit * numDigits
+        assert _findCodes(text) == []
+
+
 @pytest.mark.parametrize('char', string.printable)
 @pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
 def testDocCodePattern_asciiCharBeforeCode(code: str, char: str) -> None:
     """
-    Ensure an ASCII letter or digit right before a code invalidates it, and
-    that any other ASCII character doesn't.
+    Test putting one ASCII character directly before a code.
+
+    - A letter or digit makes it something else, so there is no match. For
+      example, XDOC101 and 1DOC101 are not pydoclint codes.
+    - Any other character doesn't matter, so the code is still found. For
+      example, "(DOC101" and ",DOC101" both contain DOC101.
     """
     expected = [] if char.isalnum() else [(1, code)]
     assert _findCodes(char + code) == expected
@@ -140,8 +157,14 @@ def testDocCodePattern_asciiCharBeforeCode(code: str, char: str) -> None:
 @pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
 def testDocCodePattern_asciiCharAfterCode(code: str, char: str) -> None:
     """
-    Ensure a digit right after a code makes it longer, or invalid if it already
-    has three digits, and that any other ASCII character just ends it.
+    Test putting one ASCII character directly after a code.
+
+    - After a code with one or two digits, another digit makes a longer code.
+      For example, DOC10 and "1" give DOC101.
+    - After a code with three digits, another digit makes it something else, so
+      there is no match. For example, DOC101 and "0" give DOC1010.
+    - Any other character doesn't matter, so the code is still found. For
+      example, "DOC101x" and "DOC101," both contain DOC101.
     """
     expected: list[tuple[int, str]]
     if not char.isdigit():
@@ -158,8 +181,11 @@ def testDocCodePattern_asciiCharAfterCode(code: str, char: str) -> None:
 @pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
 def testDocCodePattern_nonAsciiCharNextToCode(code: str, char: str) -> None:
     """
-    Ensure a code is found next to non-ASCII characters that regex counts as
-    word characters, on either side and between two codes.
+    Test putting a non-ASCII letter directly before or after a code, or between
+    two codes.
+
+    The letter doesn't matter, so every code is still found. For example, with
+    "é" as the letter, "éDOC101", "DOC101é", and "DOC101éDOC103" all work.
     """
     assert re.fullmatch(r'\w', char)  # guards the premise of this test
     assert _findCodes(char + code) == [(1, code)]
@@ -174,7 +200,10 @@ def testDocCodePattern_nonAsciiCharNextToCode(code: str, char: str) -> None:
 @pytest.mark.parametrize('char', NON_ASCII_WORD_CHARS)
 def testDocCodePattern_nonAsciiCharNextToInvalidCode(char: str) -> None:
     """
-    Ensure non-ASCII characters next to an invalid code don't make it valid.
+    Test putting a non-ASCII letter directly around an invalid code.
+
+    The code stays invalid, so there is no match. For example, "éDOC1010é" and
+    "éXDOC101é" contain no pydoclint code.
     """
     assert _findCodes(f'{char}DOC1010{char}') == []
     assert _findCodes(f'{char}XDOC101{char}') == []
