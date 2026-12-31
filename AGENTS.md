@@ -124,3 +124,16 @@ function signatures. The core architecture consists of:
    before comparing. A bug in the helper could hide a bug in the code.
 4. Use camelCase in this repo
 5. Add type hints wherever possible
+
+## 5. Code review rules
+
+When you review a change, check its tests for the following:
+
+1. The docstring of every test function that was added or changed describes
+   what the function really tests.
+2. The tests cover enough. It is not enough that every function and method is
+   covered. Check that:
+   - All the logic is covered, such as every branch, and every condition that
+     can change the result.
+   - No test cases are missing, such as edge cases, and cases in which nothing
+     should happen.
