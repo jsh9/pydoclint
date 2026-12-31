@@ -5,7 +5,7 @@ from textwrap import dedent
 import pytest
 
 from pydoclint.utils.noqa import (
-    DOC_CODE_PATTERN,
+    DOC_CODE_REGEX_PATTERN,
     codeIsSuppressed,
     collectNoqaCodesByLine,
     parseNoqaComment,
@@ -33,7 +33,7 @@ def _findCodes(text: str) -> list[tuple[int, str]]:
     """Return the start position and the text of every match."""
     return [
         (match.start(), match.group(0))
-        for match in DOC_CODE_PATTERN.finditer(text)
+        for match in DOC_CODE_REGEX_PATTERN.finditer(text)
     ]
 
 
@@ -95,8 +95,8 @@ def _findCodes(text: str) -> list[tuple[int, str]]:
 )
 def testDocCodePattern(text: str, expected: list[tuple[int, str]]) -> None:
     """
-    Ensure DOC_CODE_PATTERN finds every code in a text, at the right position,
-    and nothing that only looks like a code.
+    Ensure DOC_CODE_REGEX_PATTERN finds every code in a text, at the right
+    position, and nothing that only looks like a code.
     """
     assert _findCodes(text) == expected
 
