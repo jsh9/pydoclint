@@ -1,6 +1,14 @@
-# Every return annotation here is a qualified name, such as `typing.Iterator`,
-# that pydoclint only recognizes as a bare name (`Iterator`). A violation has a
-# note that asks for the bare name only if the bare name would fix it.
+# pydoclint recognizes `Iterator[int]`, but not `typing.Iterator[int]`. So every
+# function in this file gets violations. Some of them end with this note:
+#
+#     (Note: pydoclint only recognizes the bare name `Iterator`, not
+#     `typing.Iterator`. [...] please import it directly and write `Iterator`
+#     instead.)
+#
+# A violation should have the note only if following it helps, that is, if the
+# violation goes away after `typing.Iterator` is changed to `Iterator`. The
+# docstring of each function says which of its violations go away, and why the
+# others don't.
 
 import typing
 from abc import ABC, abstractmethod
@@ -9,7 +17,8 @@ from abc import ABC, abstractmethod
 def noYieldsSection(n: int) -> typing.Iterator[int]:
     """Yield numbers.
 
-    With the bare name, the "Yields" section would still be missing.
+    Writing `Iterator` fixes DOC201 and DOC203. It doesn't fix DOC402 and
+    DOC404, because this docstring has no "Yields" section.
 
     Args:
         n (int): A number.
@@ -20,7 +29,8 @@ def noYieldsSection(n: int) -> typing.Iterator[int]:
 def wrongYieldType(n: int) -> typing.Iterator[int]:
     """Yield numbers.
 
-    With the bare name, the yield type would still be wrong.
+    Writing `Iterator` fixes DOC201, DOC203, and DOC403. It doesn't fix DOC404,
+    because the "Yields" section says `str` instead of `int`.
 
     Args:
         n (int): A number.
@@ -34,7 +44,8 @@ def wrongYieldType(n: int) -> typing.Iterator[int]:
 def yieldNothing(n: int) -> typing.Generator[None]:
     """Yield nothing.
 
-    With the bare name, no "Yields" section would be needed.
+    Writing `Generator` fixes all the violations, because a function annotated
+    with `Generator[None]` doesn't need a "Yields" section.
 
     Args:
         n (int): A number.
@@ -45,7 +56,7 @@ def yieldNothing(n: int) -> typing.Generator[None]:
 def earlyReturn(n: int) -> typing.Iterator[int]:
     """Yield numbers, unless there are none.
 
-    With the bare name, there would be no violations.
+    Writing `Iterator` fixes the only violation, DOC405.
 
     Args:
         n (int): A number.
@@ -62,7 +73,8 @@ def earlyReturn(n: int) -> typing.Iterator[int]:
 def noReturnsSection(n: int) -> typing.Generator[int, None, str]:
     """Yield numbers and return a value.
 
-    With the bare name, the "Returns" section would still be missing.
+    Writing `Generator` fixes DOC405. It doesn't fix DOC201, because this
+    docstring has no "Returns" section.
 
     Args:
         n (int): A number.
@@ -77,7 +89,8 @@ def noReturnsSection(n: int) -> typing.Generator[int, None, str]:
 def needsGenerator(n: int) -> typing.Iterator[int]:
     """Yield numbers and return a value.
 
-    This needs a `Generator` annotation, so a bare `Iterator` is wrong too.
+    No violation should have the note. A function that yields and returns a
+    value has to be annotated with `Generator`, so `Iterator` is wrong too.
 
     Args:
         n (int): A number.
@@ -92,7 +105,8 @@ def needsGenerator(n: int) -> typing.Iterator[int]:
 def returnIterator(n: int) -> typing.Iterator[int]:
     """Return an iterator.
 
-    This doesn't yield, so the mistake is the "Yields" section.
+    No violation should have the note. This function doesn't yield, so the
+    mistake is the "Yields" section, not the annotation.
 
     Args:
         n (int): A number.
@@ -110,7 +124,9 @@ class MyClass(ABC):
     def placeholderBody(self, n: int) -> typing.Iterator[int]:
         """Yield numbers.
 
-        The "Yields" section shows that this yields.
+        Writing `Iterator` fixes all the violations. An abstract method doesn't
+        need a real body, so the "Yields" section is enough to show that it
+        yields.
 
         Args:
             n (int): A number.
@@ -123,7 +139,8 @@ class MyClass(ABC):
     def realBody(self, n: int) -> typing.Iterator[int]:
         """Return an iterator.
 
-        The body shows that this doesn't yield.
+        No violation should have the note. This abstract method has a real body,
+        which doesn't yield, so the mistake is the "Yields" section.
 
         Args:
             n (int): A number.

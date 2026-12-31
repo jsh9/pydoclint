@@ -2998,12 +2998,13 @@ def testQualifiedAnnotationsYieldingNothing(
 
 def testBareNameNote(tmp_path: Path) -> None:
     """
-    Test that a violation only asks for the bare name if that would fix it.
+    Test that the note "please write ``Iterator`` instead" is only added to the
+    violations that go away when the user does that.
 
-    Each function in the fixture has a qualified return annotation, and says in
-    its docstring what would happen with the bare name. To check the notes, the
-    fixture is copied with the ``typing.`` prefix removed from the return
-    annotations: every violation that had the note must be gone.
+    First, check which violations have the note (``+ note``). Then change
+    ``typing.Iterator`` to ``Iterator`` (and ``typing.Generator`` to
+    ``Generator``) in a copy of the fixture, and check that the violations with
+    the note are gone.
     """
     fixture = DATA_DIR / 'edge_cases/43_bare_name_note/google.py'
     summaries = _summarize(_checkFile(filename=fixture, style='google'))
