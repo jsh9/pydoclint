@@ -80,22 +80,28 @@ def testDocCodePattern(text: str, isCode: bool) -> None:
     assert bool(DOC_CODE_REGEX_PATTERN.fullmatch(text)) is isCode
 
 
-@pytest.mark.parametrize(
-    ('numDigits', 'isCode'),
-    [(1, True), (2, True), (3, True), (4, False), (5, False)],
-)
-def testDocCodePattern_everyNumber(numDigits: int, isCode: bool) -> None:
+@pytest.mark.parametrize('numDigits', [1, 2, 3])
+def testDocCodePattern_oneToThreeDigits(numDigits: int) -> None:
     """
-    Ensure every number of one to three digits makes a code, and that a number
-    with more digits doesn't.
+    Ensure "DOC" with one, two, or three digits is a code, whatever the digits.
+
+    With three digits, for example, this tries DOC000, DOC001, ..., DOC999.
     """
-    codes = [f'DOC{num:0{numDigits}d}' for num in range(10**numDigits)]
-    wrong = [
-        code
-        for code in codes
-        if bool(DOC_CODE_REGEX_PATTERN.fullmatch(code)) is not isCode
-    ]
-    assert wrong == []
+    for number in range(10**numDigits):
+        code = 'DOC' + str(number).zfill(numDigits)
+        assert DOC_CODE_REGEX_PATTERN.fullmatch(code)
+
+
+@pytest.mark.parametrize('numDigits', [4, 5])
+def testDocCodePattern_moreThanThreeDigits(numDigits: int) -> None:
+    """
+    Ensure "DOC" with four or five digits is not a code, whatever the digits.
+
+    For example, DOC1010 is not a pydoclint code.
+    """
+    for number in range(10**numDigits):
+        text = 'DOC' + str(number).zfill(numDigits)
+        assert DOC_CODE_REGEX_PATTERN.fullmatch(text) is None
 
 
 @pytest.mark.parametrize(
