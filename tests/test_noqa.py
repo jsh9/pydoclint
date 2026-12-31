@@ -94,6 +94,10 @@ def _findCodes(text: str) -> list[tuple[int, str]]:
     ],
 )
 def testDocCodePattern(text: str, expected: list[tuple[int, str]]) -> None:
+    """
+    Ensure DOC_CODE_PATTERN finds every code in a text, at the right position,
+    and nothing that only looks like a code.
+    """
     assert _findCodes(text) == expected
 
 
@@ -102,6 +106,10 @@ def testDocCodePattern(text: str, expected: list[tuple[int, str]]) -> None:
     [(1, True), (2, True), (3, True), (4, False), (5, False)],
 )
 def testDocCodePattern_everyNumber(numDigits: int, isCode: bool) -> None:
+    """
+    Ensure every number of one to three digits makes a code, and that a number
+    with more digits doesn't, not even in part.
+    """
     codes = [f'DOC{num:0{numDigits}d}' for num in range(10**numDigits)]
     wrong = [
         code
@@ -114,6 +122,10 @@ def testDocCodePattern_everyNumber(numDigits: int, isCode: bool) -> None:
 @pytest.mark.parametrize('char', string.printable)
 @pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
 def testDocCodePattern_asciiCharBeforeCode(code: str, char: str) -> None:
+    """
+    Ensure an ASCII letter or digit right before a code invalidates it, and
+    that any other ASCII character doesn't.
+    """
     expected = [] if char.isalnum() else [(1, code)]
     assert _findCodes(char + code) == expected
 
@@ -121,6 +133,10 @@ def testDocCodePattern_asciiCharBeforeCode(code: str, char: str) -> None:
 @pytest.mark.parametrize('char', string.printable)
 @pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
 def testDocCodePattern_asciiCharAfterCode(code: str, char: str) -> None:
+    """
+    Ensure a digit right after a code makes it longer, or invalid if it already
+    has three digits, and that any other ASCII character just ends it.
+    """
     expected: list[tuple[int, str]]
     if not char.isdigit():
         expected = [(0, code)]
@@ -135,6 +151,10 @@ def testDocCodePattern_asciiCharAfterCode(code: str, char: str) -> None:
 @pytest.mark.parametrize('char', NON_ASCII_WORD_CHARS)
 @pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
 def testDocCodePattern_nonAsciiCharNextToCode(code: str, char: str) -> None:
+    """
+    Ensure a code is found next to non-ASCII characters that regex counts as
+    word characters, on either side and between two codes.
+    """
     assert re.fullmatch(r'\w', char)  # guards the premise of this test
     assert _findCodes(char + code) == [(1, code)]
     assert _findCodes(code + char) == [(0, code)]
@@ -147,6 +167,9 @@ def testDocCodePattern_nonAsciiCharNextToCode(code: str, char: str) -> None:
 
 @pytest.mark.parametrize('char', NON_ASCII_WORD_CHARS)
 def testDocCodePattern_nonAsciiCharNextToInvalidCode(char: str) -> None:
+    """
+    Ensure non-ASCII characters next to an invalid code don't make it valid.
+    """
     assert _findCodes(f'{char}DOC1010{char}') == []
     assert _findCodes(f'{char}XDOC101{char}') == []
 
@@ -197,6 +220,10 @@ def testDocCodePattern_nonAsciiCharNextToInvalidCode(char: str) -> None:
     ],
 )
 def testParseNoqaComment(comment: str, expected: set[str]) -> None:
+    """
+    Ensure DOC codes are only read from a comment that has ``noqa`` and a
+    colon, and that codes of other linters are ignored.
+    """
     assert parseNoqaComment(comment) == expected
 
 
@@ -275,6 +302,10 @@ def testParseNoqaComment(comment: str, expected: set[str]) -> None:
 def testParseNoqaComment_codeBoundaries(
         noqa: str, codeText: str, expected: set[str]
 ) -> None:
+    """
+    Ensure the parser tells codes apart from the text around them, however the
+    comment is written before the codes.
+    """
     assert parseNoqaComment(noqa + codeText) == expected
 
 
@@ -292,6 +323,10 @@ def testParseNoqaComment_codeBoundaries(
 def testNoqaCommentSuppressesOnlyItsOwnCode(
         template: str, suppressesCode: bool, code: str
 ) -> None:
+    """
+    Ensure a complete code suppresses itself and no other code, and that a
+    longer code around it suppresses nothing, for every violation code.
+    """
     suppressedCodes = parseNoqaComment('# noqa: ' + template.format(code=code))
     actual = {c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)}
     assert actual == ({code} if suppressesCode else set())
@@ -300,6 +335,10 @@ def testNoqaCommentSuppressesOnlyItsOwnCode(
 @pytest.mark.parametrize('category', ['0', '1', '2', '3', '4', '5', '6'])
 @pytest.mark.parametrize('suffix', ['', 'xx', 'XX'])
 def testNoqaCommentSuppressesWholeCategory(suffix: str, category: str) -> None:
+    """
+    Ensure ``DOC1``, ``DOC1xx``, and so on suppress all the codes of their
+    category and none of another category.
+    """
     suppressedCodes = parseNoqaComment(f'# noqa: DOC{category}{suffix}')
     actual = {c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)}
     expected = {c for c in ALL_CODES if c[len('DOC')] == category}

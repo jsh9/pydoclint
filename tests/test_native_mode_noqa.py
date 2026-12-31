@@ -114,6 +114,10 @@ def testNativeModeCliDefinitionNoqa(style: str) -> None:
 def testNativeModeNoqaCodeBoundaries(
         location: str, funcName: str, expectedCodes: set[str]
 ) -> None:
+    """
+    Ensure native mode reports exactly the violations that each function in
+    ``code_boundaries.py`` says must be left, wherever the comment is.
+    """
     violations = _checkFile(
         filename=DATA_DIR / 'code_boundaries.py',
         style='google',
