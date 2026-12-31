@@ -663,9 +663,10 @@ def testBareReturnAnnotations(
     Test that the generator and iterator detectors recognize the six names when
     they are written as bare names, with or without a subscript.
 
-    A bare name has nothing in front of it, such as ``Iterator`` in ``->
-    Iterator[int]``. This is what people write after ``from typing import
-    Iterator``.
+    A bare name has nothing in front of it. For example:
+
+    - ``Iterator``, after ``from typing import Iterator``
+    - ``Iterator``, after ``from collections.abc import Iterator``
 
     Each name must land in exactly one family: ``Generator`` and
     ``AsyncGenerator`` are generator annotations, and the four
