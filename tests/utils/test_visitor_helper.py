@@ -2563,87 +2563,101 @@ def testShouldIgnoreArgumentName(
     assert shouldIgnoreArgumentName(name=name, **options) is expected
 
 
-@pytest.mark.parametrize(
-    ('annotation', 'hasYieldsSection', 'body', 'namesInNote'),
-    [
-        # A qualified name, in a function that yields or documents yielded
-        # values (a placeholder body may belong to a stub or an abstract
-        # method)
-        (
-            'typing.Iterator[int]',
-            True,
-            'yield 1',
-            ('typing.Iterator', 'Iterator'),
-        ),
-        (
-            'typing.Iterator[int]',
-            False,
-            'yield 1',
-            ('typing.Iterator', 'Iterator'),
-        ),
-        ('typing.Iterator[int]', True, '...', ('typing.Iterator', 'Iterator')),
-        (
-            'collections.abc.Generator[int, None, str]',
-            True,
-            'yield 1\n    return "done"',
-            ('collections.abc.Generator', 'Generator'),
-        ),
-        ('t.AsyncIterable', True, '...', ('t.AsyncIterable', 'AsyncIterable')),
-        # Imports are not resolved, so the note doesn't say where the
-        # name comes from
-        (
-            'np.random.Generator',
-            False,
-            'yield 1',
-            ('np.random.Generator', 'Generator'),
-        ),
-        # A qualified name, but nothing suggests that the function yields
-        ('typing.Iterator[int]', False, 'return iter([1])', None),
-        ('typing.Iterator[int]', False, '...', None),
-        ('np.random.Generator', False, 'return np.random.default_rng()', None),
-        (
-            'typing.Iterator[int]',
-            False,
-            'def inner():\n        yield 1\n\n    return inner()',
-            None,
-        ),
-        # Not a qualified generator or iterator name
-        ('Iterator[int]', True, 'yield 1', None),
-        ('It[int]', True, 'yield 1', None),
-        ('typing.Iterator[int] | None', True, 'yield 1', None),
-        ('typing.IterableDataset[int]', True, 'yield 1', None),
-        ('"typing.Iterator[int]"', True, 'yield 1', None),
-        ('int', True, 'yield 1', None),
-    ],
-)
-def testGenerateBareNameNote(
+def _parseFuncAndDoc(
         annotation: str,
-        hasYieldsSection: bool,
         body: str,
-        namesInNote: tuple[str, str] | None,
-) -> None:
+        *,
+        hasYieldsSection: bool,
+) -> tuple[ast.FunctionDef, Doc]:
     """
-    Test when generateBareNameNote() gives the note that asks for a bare name
-    in the return annotation, and which names the note has.
+    Build a function with the given return annotation and body, and return its
+    AST node and its parsed (Google-style) docstring.
+    """
+    docstring = 'Do something.'
+    if hasYieldsSection:
+        docstring += '\n\n    Yields:\n        int: A number.\n    '
 
-    ``namesInNote`` is the qualified name and the bare name in the expected
-    note, or None if no note is expected. The note needs a return annotation
-    that is a qualified generator or iterator name, in a function that has
-    "yield" statements of its own or a "Yields" section.
-    """
-    yieldsSection = (
-        '\n\n    Yields:\n        int: A number.\n    '
-        if hasYieldsSection
-        else ''
-    )
-    src = (
-        f'def func() -> {annotation}:\n'
-        f'    """Do something.{yieldsSection}"""\n'
-        f'    {body}\n'
-    )
+    src = f'def func() -> {annotation}:\n    """{docstring}"""\n    {body}\n'
     node = ast.parse(src).body[0]
     assert isinstance(node, ast.FunctionDef)
     doc = Doc(getDocstring(node), style='google')
     assert doc.hasYieldsSection == hasYieldsSection  # sanity check
-    expected = '' if namesInNote is None else bareNameNote(*namesInNote)
-    assert generateBareNameNote(node, doc) == expected
+    return node, doc
+
+
+@pytest.mark.parametrize(
+    ('qualifiedName', 'bareName', 'subscript', 'hasYieldsSection', 'body'),
+    [
+        # The function yields, and may or may not document it
+        ('typing.Iterator', 'Iterator', '[int]', True, 'yield 1'),
+        ('typing.Iterator', 'Iterator', '[int]', False, 'yield 1'),
+        (
+            'collections.abc.Generator',
+            'Generator',
+            '[int, None, str]',
+            True,
+            'yield 1\n    return "done"',
+        ),
+        # A placeholder body, as in a stub or an abstract method: only the
+        # "Yields" section shows that the function yields
+        ('typing.Iterator', 'Iterator', '[int]', True, '...'),
+        ('t.AsyncIterable', 'AsyncIterable', '', True, '...'),
+        # Imports are not resolved, so this name gets the note too
+        ('np.random.Generator', 'Generator', '', False, 'yield 1'),
+    ],
+)
+def testGenerateBareNameNote(
+        qualifiedName: str,
+        bareName: str,
+        subscript: str,
+        hasYieldsSection: bool,
+        body: str,
+) -> None:
+    """
+    Test that generateBareNameNote() asks for the bare name when the return
+    annotation is a qualified generator or iterator name, and the function has
+    "yield" statements or a "Yields" section.
+    """
+    node, doc = _parseFuncAndDoc(
+        qualifiedName + subscript, body, hasYieldsSection=hasYieldsSection
+    )
+    assert generateBareNameNote(node, doc) == bareNameNote(
+        qualifiedName, bareName
+    )
+
+
+@pytest.mark.parametrize(
+    ('annotation', 'hasYieldsSection', 'body'),
+    [
+        # A qualified name, but nothing suggests that the function yields
+        ('typing.Iterator[int]', False, 'return iter([1])'),
+        ('typing.Iterator[int]', False, '...'),
+        ('np.random.Generator', False, 'return np.random.default_rng()'),
+        (
+            'typing.Iterator[int]',
+            False,
+            'def inner():\n        yield 1\n\n    return inner()',
+        ),
+        # Not a qualified generator or iterator name
+        ('Iterator[int]', True, 'yield 1'),
+        ('It[int]', True, 'yield 1'),
+        ('typing.Iterator[int] | None', True, 'yield 1'),
+        ('typing.IterableDataset[int]', True, 'yield 1'),
+        ('"typing.Iterator[int]"', True, 'yield 1'),
+        ('int', True, 'yield 1'),
+    ],
+)
+def testGenerateBareNameNote_notNeeded(
+        annotation: str,
+        hasYieldsSection: bool,
+        body: str,
+) -> None:
+    """
+    Test that generateBareNameNote() gives an empty string when the function
+    doesn't yield (a "yield" in a nested function doesn't count), or when the
+    return annotation isn't a qualified generator or iterator name.
+    """
+    node, doc = _parseFuncAndDoc(
+        annotation, body, hasYieldsSection=hasYieldsSection
+    )
+    assert generateBareNameNote(node, doc) == ''

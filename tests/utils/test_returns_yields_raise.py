@@ -640,7 +640,6 @@ def testWhichRaiseStatements() -> None:
     assert result == expected
 
 
-@pytest.mark.parametrize('prefix', ['', 'typing.', 'collections.abc.', 't.'])
 @pytest.mark.parametrize('subscript', ['', '[int]'])
 @pytest.mark.parametrize(
     ('name', 'kind', 'isIterator'),
@@ -653,40 +652,63 @@ def testWhichRaiseStatements() -> None:
         ('AsyncIterable', None, True),
     ],
 )
-def testBareAndQualifiedReturnAnnotations(
-        prefix: str,
+def testBareReturnAnnotations(
         subscript: str,
         name: str,
         kind: GeneratorAnnotationKind | None,
         isIterator: bool,
 ) -> None:
     """
-    Test that the generator and iterator detectors recognize the six names only
-    as bare names, with or without a subscript.
+    Test that the generator and iterator detectors recognize the six names when
+    they are written as bare names, with or without a subscript.
 
-    With an empty prefix (a bare name), each name must land in exactly one
-    family: ``Generator`` and ``AsyncGenerator`` are generator annotations, and
-    the four ``Iterator``/``Iterable`` names are iterator annotations. ``kind``
-    is the expected result of getGeneratorAnnotationKind(), and ``isIterator``
-    is the expected result of hasIteratorOrIterableAsReturnAnnotation().
-
-    With ``typing.``, ``collections.abc.``, or a module alias (``t.``), no
-    detector recognizes the name. getQualifiedGeneratorOrIteratorName() finds
-    it instead, so that violations can ask for the bare name.
+    Each name must land in exactly one family: ``Generator`` and
+    ``AsyncGenerator`` are generator annotations, and the four
+    ``Iterator``/``Iterable`` names are iterator annotations. ``kind`` is the
+    expected result of getGeneratorAnnotationKind(), and ``isIterator`` is the
+    expected result of hasIteratorOrIterableAsReturnAnnotation().
     """
-    node = ast.parse(f'def func() -> {prefix}{name}{subscript}: ...').body[0]
+    node = ast.parse(f'def func() -> {name}{subscript}: ...').body[0]
     assert isinstance(node, ast.FunctionDef)
-    isBare: bool = prefix == ''
-    assert getGeneratorAnnotationKind(node) is (kind if isBare else None)
-    assert hasGeneratorAsReturnAnnotation(node) == (
-        isBare and kind is not None
-    )
-    assert hasIteratorOrIterableAsReturnAnnotation(node) == (
-        isBare and isIterator
-    )
-    assert getQualifiedGeneratorOrIteratorName(node) == (
-        None if isBare else prefix + name
-    )
+    assert getGeneratorAnnotationKind(node) is kind
+    assert hasGeneratorAsReturnAnnotation(node) == (kind is not None)
+    assert hasIteratorOrIterableAsReturnAnnotation(node) == isIterator
+    assert getQualifiedGeneratorOrIteratorName(node) is None
+
+
+@pytest.mark.parametrize('prefix', ['typing.', 'collections.abc.', 't.'])
+@pytest.mark.parametrize('subscript', ['', '[int]'])
+@pytest.mark.parametrize(
+    'name',
+    [
+        'Generator',
+        'AsyncGenerator',
+        'Iterator',
+        'Iterable',
+        'AsyncIterator',
+        'AsyncIterable',
+    ],
+)
+def testQualifiedReturnAnnotations(
+        prefix: str,
+        subscript: str,
+        name: str,
+) -> None:
+    """
+    Test that the generator and iterator detectors don't recognize the six
+    names when they are written as qualified names.
+
+    The prefixes cover ``typing.``, ``collections.abc.``, and a module alias
+    (``t.``). getQualifiedGeneratorOrIteratorName() finds these names instead,
+    so that violations can ask for the bare name.
+    """
+    qualifiedName = prefix + name
+    node = ast.parse(f'def func() -> {qualifiedName}{subscript}: ...').body[0]
+    assert isinstance(node, ast.FunctionDef)
+    assert getGeneratorAnnotationKind(node) is None
+    assert not hasGeneratorAsReturnAnnotation(node)
+    assert not hasIteratorOrIterableAsReturnAnnotation(node)
+    assert getQualifiedGeneratorOrIteratorName(node) == qualifiedName
 
 
 @pytest.mark.parametrize(

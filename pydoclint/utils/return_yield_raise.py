@@ -104,7 +104,10 @@ def _getReturnAnnotationName(node: FuncOrAsyncFuncDef) -> str | None:
     if isinstance(annotation, ast.Subscript):
         annotation = annotation.value
 
-    return annotation.id if isinstance(annotation, ast.Name) else None
+    if isinstance(annotation, ast.Name):
+        return annotation.id
+
+    return None
 
 
 def getQualifiedGeneratorOrIteratorName(
@@ -133,7 +136,10 @@ def getQualifiedGeneratorOrIteratorName(
     while isinstance(root, ast.Attribute):
         root = root.value
 
-    return unparseName(annotation) if isinstance(root, ast.Name) else None
+    if isinstance(root, ast.Name):
+        return unparseName(annotation)
+
+    return None
 
 
 def hasYieldStatements(node: FuncOrAsyncFuncDef) -> bool:
