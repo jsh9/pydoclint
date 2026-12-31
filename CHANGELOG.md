@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Fixed
+  - With `--check-yield-types=False`, functions that yield and also return a
+    value no longer get an extra `DOC405` when they are annotated as a
+    `Generator` (as `DOC405` asks), an `Iterator` or an `Iterable`. They get
+    `DOC405` just as when yield types are checked (#347)
 - Maintenance
   - Updated `actions/checkout` and `actions/setup-python` from v3 to v7 in the
     GitHub workflows, because v3 runs on Node 16, which is end-of-life (#318)
