@@ -33,6 +33,7 @@ from pydoclint.utils.parse_docstring import (
 from pydoclint.utils.return_anno import ReturnAnnotation
 from pydoclint.utils.return_yield_raise import (
     getGeneratorAnnotationKind,
+    getQualifiedGeneratorOrIteratorName,
     getRaisedExceptions,
     hasAssertStatements,
     hasBareReturnStatements,
@@ -44,6 +45,7 @@ from pydoclint.utils.return_yield_raise import (
     hasYieldStatements,
     isReturnAnnotationNone,
     isReturnAnnotationNoReturn,
+    replaceReturnAnnotationName,
 )
 from pydoclint.utils.special_methods import (
     checkIsAbstractMethod,
@@ -61,11 +63,13 @@ from pydoclint.utils.visitor_helper import (
     checkYieldTypesForViolations,
     extractYieldTypeFromGeneratorOrIteratorAnnotation,
     generateBareNameNote,
+    getBareName,
     getReturnAnnotationToDocument,
     getReturnTypeToDocument,
     removeDocstringDefaults,
     shouldIgnoreArgumentName,
     shouldSkipCheckingPrivateFunction,
+    shouldUseBareName,
 )
 
 
@@ -330,27 +334,16 @@ class Visitor(ast.NodeVisitor):
                         returnViolations = []
                         yieldViolations = []
                         raiseViolations = []
-                    elif hasYieldStatements(node) and hasReturnStatements(
-                        node
-                    ):
-                        returnViolations = self.checkReturnAndYield(
-                            node, parent_, doc
-                        )
-                        # It doesn't matter what violations fall into which
-                        # list, so we put everything in `returnViolations`
-                        # and then keep `yieldViolations` empty.
-                        yieldViolations = []
-                        if not self.skipCheckingRaises:
-                            raiseViolations = self.checkRaises(
-                                node, parent_, doc
-                            )
-                        else:
-                            raiseViolations = []
                     else:
-                        returnViolations = self.checkReturns(
-                            node, parent_, doc
+                        returnViolations, yieldViolations = (
+                            self.checkReturnsAndYields(node, parent_, doc)
                         )
-                        yieldViolations = self.checkYields(node, parent_, doc)
+                        self.addBareNameNotes(
+                            node,
+                            parent_,
+                            doc,
+                            violationLists=[returnViolations, yieldViolations],
+                        )
                         if not self.skipCheckingRaises:
                             raiseViolations = self.checkRaises(
                                 node, parent_, doc
@@ -716,6 +709,62 @@ class Visitor(ast.NodeVisitor):
 
         return violations
 
+    def checkReturnsAndYields(
+            self,
+            node: FuncOrAsyncFuncDef,
+            parent: ast.AST,
+            doc: Doc,
+    ) -> tuple[list[Violation], list[Violation]]:
+        """Get the return violations and the yield violations"""
+        if hasYieldStatements(node) and hasReturnStatements(node):
+            # It doesn't matter what violations fall into which list, so we
+            # put everything in the first list
+            return self.checkReturnAndYield(node, parent, doc), []
+
+        return (
+            self.checkReturns(node, parent, doc),
+            self.checkYields(node, parent, doc),
+        )
+
+    def addBareNameNotes(
+            self,
+            node: FuncOrAsyncFuncDef,
+            parent: ast.AST,
+            doc: Doc,
+            *,
+            violationLists: list[list[Violation]],
+    ) -> None:
+        """
+        Add a note to the violations that would go away if the return
+        annotation were a bare name (``Iterator[int]``) instead of a qualified
+        name (``typing.Iterator[int]``).
+
+        To find them, check the function again as if it had the bare name.
+        """
+        qualifiedName: str | None = getQualifiedGeneratorOrIteratorName(node)
+        if qualifiedName is None or not shouldUseBareName(
+            node,
+            qualifiedName=qualifiedName,
+            hasYieldsSection=doc.hasYieldsSection,
+            hasPlaceholderBody=self.hasPlaceholderBody,
+        ):
+            return
+
+        returnViolations, yieldViolations = self.checkReturnsAndYields(
+            replaceReturnAnnotationName(node, getBareName(qualifiedName)),
+            parent,
+            doc,
+        )
+        codesWithBareName: set[int] = {
+            violation.code for violation in returnViolations + yieldViolations
+        }
+
+        note: str = generateBareNameNote(qualifiedName)
+        for violations in violationLists:
+            for i, violation in enumerate(violations):
+                if violation.code not in codesWithBareName:
+                    violations[i] = violation.appendNote(note)
+
     def checkReturns(
             self,
             node: FuncOrAsyncFuncDef,
@@ -726,24 +775,9 @@ class Visitor(ast.NodeVisitor):
         lineNum: int = node.lineno
         msgPrefix = generateFuncMsgPrefix(node, parent, appendColon=False)
 
-        # An empty string, unless the return annotation is a qualified name
-        # that isn't recognized as a generator or an iterator (such as
-        # `typing.Iterator[int]`): see `generateBareNameNote()`
-        bareNameNote: str = generateBareNameNote(node, doc)
-
-        v201 = Violation(
-            code=201,
-            line=lineNum,
-            msgPrefix=msgPrefix,
-            msgPostfix=bareNameNote,
-        )
+        v201 = Violation(code=201, line=lineNum, msgPrefix=msgPrefix)
         v202 = Violation(code=202, line=lineNum, msgPrefix=msgPrefix)
-        v203 = Violation(
-            code=203,
-            line=lineNum,
-            msgPrefix=msgPrefix,
-            msgPostfix=bareNameNote,
-        )
+        v203 = Violation(code=203, line=lineNum, msgPrefix=msgPrefix)
 
         hasReturnStmt: bool = hasReturnStatements(node)
         hasYieldStmt: bool = hasYieldStatements(node)
@@ -902,23 +936,9 @@ class Visitor(ast.NodeVisitor):
         lineNum: int = node.lineno
         msgPrefix = generateFuncMsgPrefix(node, parent, appendColon=False)
 
-        # DOC402 doesn't get the note: a function that yields needs a "Yields"
-        # section, however its return annotation is written
-        bareNameNote: str = generateBareNameNote(node, doc)
-
         v402 = Violation(code=402, line=lineNum, msgPrefix=msgPrefix)
-        v403 = Violation(
-            code=403,
-            line=lineNum,
-            msgPrefix=msgPrefix,
-            msgPostfix=bareNameNote,
-        )
-        v404 = Violation(
-            code=404,
-            line=lineNum,
-            msgPrefix=msgPrefix,
-            msgPostfix=bareNameNote,
-        )
+        v403 = Violation(code=403, line=lineNum, msgPrefix=msgPrefix)
+        v404 = Violation(code=404, line=lineNum, msgPrefix=msgPrefix)
 
         docstringHasYieldsSection: bool = doc.hasYieldsSection
 
@@ -1036,26 +1056,11 @@ class Visitor(ast.NodeVisitor):
         lineNum: int = node.lineno
         msgPrefix = generateFuncMsgPrefix(node, parent, appendColon=False)
 
-        # DOC203 and DOC404 are only reported here for annotations that are
-        # recognized, so they can't need the note. For DOC402, see
-        # `checkYields()`.
-        bareNameNote: str = generateBareNameNote(node, doc)
-
-        v201 = Violation(
-            code=201,
-            line=lineNum,
-            msgPrefix=msgPrefix,
-            msgPostfix=bareNameNote,
-        )
+        v201 = Violation(code=201, line=lineNum, msgPrefix=msgPrefix)
         v203 = Violation(code=203, line=lineNum, msgPrefix=msgPrefix)
         v402 = Violation(code=402, line=lineNum, msgPrefix=msgPrefix)
         v404 = Violation(code=404, line=lineNum, msgPrefix=msgPrefix)
-        v405 = Violation(
-            code=405,
-            line=lineNum,
-            msgPrefix=msgPrefix,
-            msgPostfix=bareNameNote,
-        )
+        v405 = Violation(code=405, line=lineNum, msgPrefix=msgPrefix)
 
         docstringHasReturnSection: bool = doc.hasReturnsSection
         docstringHasYieldsSection: bool = doc.hasYieldsSection

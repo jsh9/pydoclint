@@ -80,11 +80,12 @@ These are not recognized:
 A return annotation that isn't recognized is treated like any other return
 type. For a function that yields, this means `DOC201` and `DOC203` (as if it
 needed a "Returns" section), and `DOC403` and `DOC404` (as if it couldn't have
-a "Yields" section), or `DOC405` if it also returns a value.
+a "Yields" section), or `DOC405` if it also has "return" statements.
 
-When the return annotation is a qualified name that ends with one of the six
-names, and the function has "yield" statements or a "Yields" section, these
-violations end with a note like this one:
+If the function yields and the return annotation is a qualified name that ends
+with one of the six names, _pydoclint_ also checks what would happen with the
+bare name. The violations that the bare name would fix end with a note like
+this one:
 
 > (Note: pydoclint only recognizes the bare name `Iterator`, not
 > `typing.Iterator`. If this is the `Iterator` from `typing` or

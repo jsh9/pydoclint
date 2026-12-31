@@ -96,22 +96,24 @@ _pydoclint_ gives a special meaning to a few names. It only recognizes such a
 name when it is written exactly as the bare name. It doesn't recognize the name
 when it is reached through a module (`typing.Iterator`), through a module alias
 (`t.Iterator`, after `import typing as t`), or under another name (`It`, after
-`from typing import Iterator as It`). This rule has no exceptions, because
-_pydoclint_ never resolves imports to find out where a name comes from.
+`from typing import Iterator as It`), because it never resolves imports to find
+out where a name comes from.
 
-The names with a special meaning are:
+These are the names:
 
 - In return annotations:
   - `Generator`, `AsyncGenerator`, `Iterator`, `Iterable`, `AsyncIterator`, and
     `AsyncIterable`: the function is a generator or an iterator (see
     [which return annotations count as generators or iterators](https://jsh9.github.io/pydoclint/notes_generator_vs_iterator.html#2-which-return-annotations-count-as-generators-or-iterators))
-  - `NoReturn`: the function doesn't need a "Returns" section
+  - `NoReturn`: the function doesn't need a "Returns" section, unless
+    [`--require-return-section-when-returning-nothing`](https://jsh9.github.io/pydoclint/config_options.html#10---require-return-section-when-returning-nothing-shortform--rrs-default-false)
+    is `True`. This also applies to the return type of a generator, as in
+    `Generator[int, None, NoReturn]`.
   - `Tuple` and `tuple`: in the numpy style, the "Returns" section can list the
     elements of the tuple one by one
 - In class attribute annotations: `ClassVar` (see
   [`--only-attrs-with-ClassVar-are-treated-as-class-attrs`](https://jsh9.github.io/pydoclint/config_options.html#22---only-attrs-with-classvar-are-treated-as-class-attrs-shortform--oawcv-default-false))
-- As decorators: `@abstractmethod`, `@property`, `@staticmethod`, and
-  `@classmethod`
+- As decorators: `@abstractmethod`, `@property`, and `@staticmethod`
 
 For example, _pydoclint_ recognizes this return annotation:
 
@@ -131,10 +133,8 @@ import collections.abc
 def countTo(n: int) -> collections.abc.Iterator[int]: ...
 ```
 
-All other types and exceptions have no special meaning. _pydoclint_ only
-compares how they are written in the docstring with how they are written in the
-code, so they can be imported and written in any way, as long as the docstring
-and the code match.
+You can import all other types and exceptions in any way, as long as you write
+them the same way in the docstring and in the code.
 
 ## 2. Notes on writing type hints
 

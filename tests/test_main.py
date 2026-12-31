@@ -1,4 +1,5 @@
 import copy
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ from click.testing import CliRunner, Result
 
 from pydoclint.main import _checkFile, _checkPaths
 from pydoclint.main import main as cliMain
+from pydoclint.utils.violation import Violation
 from tests.helpers import bareNameNote
 
 THIS_DIR = Path(__file__).parent
@@ -2818,85 +2820,75 @@ def testIgnoredClassAttributeNamesAreExactExtras(
     assert sorted(actualExtraNames) == sorted(expectedExtraNames)
 
 
-def _expectedQualifiedAnnotationViolations(*, isStub: bool) -> list[str]:
+def _summarize(violations: list[Violation]) -> list[str]:
     """
-    Build the violations expected from the ``qualified_annotations`` fixtures
-    with the default options. They are the same in every docstring style.
-
-    A stub file (``isStub``) has placeholder bodies, which have no "yield" or
-    "return" statements. So ``yieldAndReturn`` gets DOC203 and DOC403 there
-    instead of DOC405, and no function gets DOC404.
+    Shorten each violation to its code and its function, and add "+ note" if
+    the violation asks for a bare name: ``DOC201 iterator + note``.
     """
-    doc201 = ' does not have a return section in docstring'
-    doc203 = (
-        ' return type(s) in docstring not consistent with the return'
-        ' annotation.'
-    )
-    doc203NoReturnSection = (
-        doc203
-        + ' Return annotation has 1 type(s); docstring return section has 0'
-        ' type(s).'
-    )
-    doc403 = (
-        ' has a "Yields" section in the docstring, but there are no "yield"'
-        ' statements, or the return annotation is not a'
-        ' Generator/Iterator/Iterable. (Or it could be because the function'
-        ' lacks a return annotation.)'
-    )
-    doc404 = (
-        ' yield type(s) in docstring not consistent with the return'
-        ' annotation. Return annotation does not exist or is not'
-        ' Generator[...]/Iterator[...]/Iterable[...], but docstring "yields"'
-        ' section has 1 type(s).'
-    )
-    doc405 = (
-        ' has both "return" and "yield" statements. Please use'
-        ' Generator[YieldType, SendType, ReturnType] as the return type'
-        ' annotation, and put your yield type in YieldType and return type in'
-        ' ReturnType. More details in'
-        ' https://jsh9.github.io/pydoclint/notes_generator_vs_iterator.html'
-    )
+    summaries: list[str] = []
+    for violation in violations:
+        match = re.search(r'`(?:\w+\.)?(\w+)`', violation.msg)
+        assert match is not None
+        summary = f'{violation.fullErrorCode} {match.group(1)}'
+        if '(Note: pydoclint only recognizes the bare name' in violation.msg:
+            summary += ' + note'
 
-    note = ' ' + bareNameNote('collections.abc.Generator', 'Generator')
-    if isStub:
-        expected: list[str] = [
-            'DOC203: Function `yieldAndReturn`'
-            + doc203
-            + ' Return annotation types:'
-            " ['collections.abc.Generator[int, None, str]']; docstring return"
-            " section types: ['str']" + note,
-            'DOC403: Function `yieldAndReturn`' + doc403 + note,
-        ]
-    else:
-        # Once for the "Returns" section and once for the "Yields" section
-        expected = ['DOC405: Function `yieldAndReturn`' + doc405 + note] * 2
+        summaries.append(summary)
 
-    for funcName, qualifiedName, bareName in [
-        ('shortGenerator', 't.Generator', 'Generator'),
-        ('asyncGenerator', 'typing.AsyncGenerator', 'AsyncGenerator'),
-        ('iterator', 'collections.abc.Iterator', 'Iterator'),
-    ]:
-        note = ' ' + bareNameNote(qualifiedName, bareName)
-        expected.extend([
-            f'DOC201: Function `{funcName}`' + doc201 + note,
-            f'DOC203: Function `{funcName}`' + doc203NoReturnSection + note,
-            f'DOC403: Function `{funcName}`' + doc403 + note,
-        ])
-        if not isStub:
-            expected.append(f'DOC404: Function `{funcName}`' + doc404 + note)
-
-    # `noneIterable` has a short docstring, which is skipped by default.
-    # `randomGenerator` doesn't yield, so it doesn't get the note.
-    expected.extend([
-        'DOC201: Function `randomGenerator`' + doc201,
-        'DOC203: Function `randomGenerator`' + doc203NoReturnSection,
-    ])
-    return expected
+    return summaries
 
 
 @pytest.mark.parametrize('style', ALL_STYLES)
-@pytest.mark.parametrize('suffix', ['.py', '.pyi'])
-def testQualifiedAnnotations(style: str, suffix: str) -> None:
+@pytest.mark.parametrize(
+    ('suffix', 'expected'),
+    [
+        (
+            '.py',
+            [
+                # Once for the "Returns" section, once for the "Yields" section
+                'DOC405 yieldAndReturn + note',
+                'DOC405 yieldAndReturn + note',
+                'DOC201 shortGenerator + note',
+                'DOC203 shortGenerator + note',
+                'DOC403 shortGenerator + note',
+                'DOC404 shortGenerator + note',
+                'DOC201 asyncGenerator + note',
+                'DOC203 asyncGenerator + note',
+                'DOC403 asyncGenerator + note',
+                'DOC404 asyncGenerator + note',
+                'DOC201 iterator + note',
+                'DOC203 iterator + note',
+                'DOC403 iterator + note',
+                'DOC404 iterator + note',
+                'DOC201 randomGenerator',
+                'DOC203 randomGenerator',
+            ],
+        ),
+        (
+            '.pyi',
+            [
+                'DOC203 yieldAndReturn + note',
+                'DOC403 yieldAndReturn + note',
+                'DOC201 shortGenerator + note',
+                'DOC203 shortGenerator + note',
+                'DOC403 shortGenerator + note',
+                'DOC201 asyncGenerator + note',
+                'DOC203 asyncGenerator + note',
+                'DOC403 asyncGenerator + note',
+                'DOC201 iterator + note',
+                'DOC203 iterator + note',
+                'DOC403 iterator + note',
+                'DOC201 randomGenerator',
+                'DOC203 randomGenerator',
+            ],
+        ),
+    ],
+)
+def testQualifiedAnnotations(
+        style: str,
+        suffix: str,
+        expected: list[str],
+) -> None:
     """
     Test that qualified generator and iterator annotations are not recognized,
     and that the violations they cause ask for the bare name.
@@ -2914,9 +2906,7 @@ def testQualifiedAnnotations(style: str, suffix: str) -> None:
         filename=DATA_DIR / f'{style}/qualified_annotations/cases{suffix}',
         style=style,
     )
-    assert list(map(str, violations)) == (
-        _expectedQualifiedAnnotationViolations(isStub=suffix == '.pyi')
-    )
+    assert _summarize(violations) == expected
 
 
 @pytest.mark.parametrize('style', ALL_STYLES)
@@ -2955,25 +2945,43 @@ def testQualifiedAnnotationsWrittenBare(
 
 @pytest.mark.parametrize('style', ALL_STYLES)
 @pytest.mark.parametrize(
-    'requireYieldSectionWhenYieldingNothing', [False, True]
+    ('requireYieldSectionWhenYieldingNothing', 'expected'),
+    [
+        (
+            False,
+            [
+                'DOC201 noneIterable + note',
+                'DOC203 noneIterable + note',
+                'DOC402 noneIterable + note',
+                'DOC404 noneIterable + note',
+            ],
+        ),
+        (
+            True,
+            [
+                'DOC201 noneIterable + note',
+                'DOC203 noneIterable + note',
+                'DOC402 noneIterable',
+                'DOC404 noneIterable',
+            ],
+        ),
+    ],
 )
 def testQualifiedAnnotationsYieldingNothing(
         style: str,
         requireYieldSectionWhenYieldingNothing: bool,
+        expected: list[str],
 ) -> None:
     """
     Test that a qualified ``Iterable[None]`` annotation is not recognized as
     yielding nothing.
 
     ``noneIterable`` is annotated ``t.Iterable[None]``, yields ``None``, and
-    has no "Yields" section. With a bare ``Iterable[None]``, the missing
-    section is only reported when
-    ``--require-yield-section-when-yielding-nothing`` is on. With the qualified
-    name, it is reported (DOC402 and DOC404) whether the option is on or off,
-    next to DOC201 and DOC203, because the annotation is treated as an ordinary
-    return type. DOC402 doesn't get the note about the bare name, because a
-    function that yields needs a "Yields" section however its annotation is
-    written. Short-docstring skipping is turned off because the docstring of
+    has no "Yields" section. The missing section is reported (DOC402 and
+    DOC404) whether ``--require-yield-section-when-yielding-nothing`` is on or
+    off. With a bare ``Iterable[None]``, it is only reported when the option is
+    on, so DOC402 and DOC404 only ask for the bare name when the option is off.
+    Short-docstring skipping is turned off because the docstring of
     ``noneIterable`` has no sections and would otherwise be skipped.
     """
     violations = _checkFile(
@@ -2984,17 +2992,82 @@ def testQualifiedAnnotationsYieldingNothing(
             requireYieldSectionWhenYieldingNothing
         ),
     )
-    note = ' ' + bareNameNote('t.Iterable', 'Iterable')
-    assert [_ for _ in map(str, violations) if '`noneIterable`' in _] == [
-        'DOC201: Function `noneIterable` does not have a return section in'
-        ' docstring' + note,
-        'DOC203: Function `noneIterable` return type(s) in docstring not'
+    summaries = _summarize(violations)
+    assert [_ for _ in summaries if 'noneIterable' in _] == expected
+
+
+def testBareNameNote(tmp_path: Path) -> None:
+    """
+    Test that a violation only asks for the bare name if that would fix it.
+
+    Each function in the fixture has a qualified return annotation, and says in
+    its docstring what would happen with the bare name. To check the notes, the
+    fixture is copied with the ``typing.`` prefix removed from the return
+    annotations: every violation that had the note must be gone.
+    """
+    fixture = DATA_DIR / 'edge_cases/43_bare_name_note/google.py'
+    summaries = _summarize(_checkFile(filename=fixture, style='google'))
+    assert summaries == [
+        'DOC201 noYieldsSection + note',
+        'DOC203 noYieldsSection + note',
+        'DOC402 noYieldsSection',
+        'DOC404 noYieldsSection',
+        'DOC201 wrongYieldType + note',
+        'DOC203 wrongYieldType + note',
+        'DOC403 wrongYieldType + note',
+        'DOC404 wrongYieldType',
+        'DOC201 yieldNothing + note',
+        'DOC203 yieldNothing + note',
+        'DOC402 yieldNothing + note',
+        'DOC404 yieldNothing + note',
+        'DOC405 earlyReturn + note',
+        'DOC201 noReturnsSection',
+        'DOC405 noReturnsSection + note',
+        'DOC201 needsGenerator',
+        'DOC405 needsGenerator',
+        'DOC201 returnIterator',
+        'DOC203 returnIterator',
+        'DOC403 returnIterator',
+        'DOC201 placeholderBody + note',
+        'DOC203 placeholderBody + note',
+        'DOC201 realBody',
+        'DOC203 realBody',
+    ]
+
+    bareSrc = fixture.read_text(encoding='utf-8').replace('-> typing.', '-> ')
+    bareFile = tmp_path / 'bare.py'
+    bareFile.write_text(bareSrc, encoding='utf-8')
+    bareSummaries = _summarize(_checkFile(filename=bareFile, style='google'))
+    assert bareSummaries == [
+        'DOC402 noYieldsSection',
+        'DOC404 noYieldsSection',
+        'DOC404 wrongYieldType',
+        'DOC201 noReturnsSection',
+        'DOC201 needsGenerator',
+        'DOC201 returnIterator',
+        'DOC403 returnIterator',
+        'DOC201 realBody',
+    ]
+
+
+def testBareNameNoteText() -> None:
+    """
+    Test the full text of violations with the note: the note comes after
+    everything else, and the rest of the text doesn't change.
+    """
+    violations = _checkFile(
+        filename=DATA_DIR / 'google/qualified_annotations/cases.pyi',
+        style='google',
+    )
+    note = bareNameNote('collections.abc.Iterator', 'Iterator')
+    assert [str(_) for _ in violations if '`iterator`' in _.msg] == [
+        'DOC201: Function `iterator` does not have a return section in'
+        f' docstring {note}',
+        'DOC203: Function `iterator` return type(s) in docstring not'
         ' consistent with the return annotation. Return annotation has 1'
-        ' type(s); docstring return section has 0 type(s).' + note,
-        'DOC402: Function `noneIterable` has "yield" statements, but the'
-        ' docstring does not have a "Yields" section',
-        'DOC404: Function `noneIterable` yield type(s) in docstring not'
-        ' consistent with the return annotation. Return annotation exists,'
-        ' but docstring "yields" section does not exist or has 0 type(s).'
-        + note,
+        f' type(s); docstring return section has 0 type(s). {note}',
+        'DOC403: Function `iterator` has a "Yields" section in the docstring,'
+        ' but there are no "yield" statements, or the return annotation is'
+        ' not a Generator/Iterator/Iterable. (Or it could be because the'
+        f' function lacks a return annotation.) {note}',
     ]

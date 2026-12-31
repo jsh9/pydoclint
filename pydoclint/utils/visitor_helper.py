@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from pydoclint.utils.ast_types import FuncOrAsyncFuncDef
-    from pydoclint.utils.doc import Doc
     from pydoclint.utils.return_arg import ReturnArg
     from pydoclint.utils.yield_arg import YieldArg
 
@@ -28,8 +27,10 @@ from pydoclint.utils.generic import (
 from pydoclint.utils.parse_docstring import parseDocstringInGivenStyle
 from pydoclint.utils.return_anno import ReturnAnnotation
 from pydoclint.utils.return_yield_raise import (
+    GENERATOR_NAMES,
     GeneratorAnnotationKind,
-    getQualifiedGeneratorOrIteratorName,
+    hasBareReturnStatements,
+    hasReturnStatements,
     hasYieldStatements,
 )
 from pydoclint.utils.special_methods import checkIsPropertyMethod
@@ -1162,38 +1163,60 @@ def extractYieldTypeFromGeneratorOrIteratorAnnotation(
     return yieldType
 
 
-def generateBareNameNote(node: FuncOrAsyncFuncDef, doc: Doc) -> str:
+def shouldUseBareName(
+        node: FuncOrAsyncFuncDef,
+        *,
+        qualifiedName: str,
+        hasYieldsSection: bool,
+        hasPlaceholderBody: bool,
+) -> bool:
     """
-    Generate the note that asks for a bare name in the return annotation.
+    Check whether the qualified name in the return annotation (such as
+    ``typing.Iterator``) should be a bare name (``Iterator``).
 
-    The note is for violations that depend on whether the return annotation is
-    a generator or an iterator. It applies when the annotation is a qualified
-    name (such as ``typing.Iterator[int]``) that would be recognized if it were
-    a bare name (``Iterator[int]``).
+    It should only if the function yields. Otherwise, the annotation may be
+    another type that ends with the same name (such as
+    ``np.random.Generator``), or the "Yields" section may be the mistake.
 
     Parameters
     ----------
     node : FuncOrAsyncFuncDef
         The function node.
-    doc : Doc
-        The parsed docstring of the function.
+    qualifiedName : str
+        The qualified name in the return annotation.
+    hasYieldsSection : bool
+        Whether the docstring has a "Yields" section.
+    hasPlaceholderBody : bool
+        Whether the function is in a stub file or is an abstract method.
 
     Returns
     -------
-    str
-        The note, or an empty string if it doesn't apply. It only applies to
-        functions that have "yield" statements or a "Yields" section, so that a
-        function that returns an object of another type that ends with one of
-        the names (such as ``np.random.Generator``) doesn't get it.
+    bool
+        Whether the qualified name should be a bare name.
     """
-    qualifiedName: str | None = getQualifiedGeneratorOrIteratorName(node)
-    if qualifiedName is None:
-        return ''
+    hasReturnStmt: bool = hasReturnStatements(node)
 
-    if not (doc.hasYieldsSection or hasYieldStatements(node)):
-        return ''
+    if not hasYieldStatements(node):
+        # A placeholder body has no "yield" statements to look for, so the
+        # "Yields" section is what shows that the function yields
+        return hasPlaceholderBody and hasYieldsSection and not hasReturnStmt
 
-    bareName: str = qualifiedName.rsplit('.', maxsplit=1)[-1]
+    if hasReturnStmt and not hasBareReturnStatements(node):
+        # The function yields and returns a value, so it needs a `Generator`
+        # annotation (see DOC405). A bare `Iterator` would be wrong too.
+        return getBareName(qualifiedName) in GENERATOR_NAMES
+
+    return True
+
+
+def getBareName(qualifiedName: str) -> str:
+    """Get the last part of a qualified name"""
+    return qualifiedName.rsplit('.', maxsplit=1)[-1]
+
+
+def generateBareNameNote(qualifiedName: str) -> str:
+    """Generate the note that asks for a bare name in the return annotation"""
+    bareName: str = getBareName(qualifiedName)
     return (
         f'(Note: pydoclint only recognizes the bare name `{bareName}`, not'
         f' `{qualifiedName}`. If this is the `{bareName}` from `typing` or'

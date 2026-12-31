@@ -318,8 +318,8 @@ Every page of the [full documentation](https://jsh9.github.io/pydoclint):
 **FAQ and limitations**
 
 - [Notes for users](https://jsh9.github.io/pydoclint/notes_for_users.html):
-  cases _pydoclint_ is not designed to handle, notes on type hints, and editor
-  integration
+  cases _pydoclint_ is not designed to handle, names that must be written as
+  bare names, notes on type hints, and editor integration
 
 **Contributing**
 

@@ -17,6 +17,7 @@ from pydoclint.utils.return_yield_raise import (
     hasReturnAnnotation,
     hasReturnStatements,
     hasYieldStatements,
+    replaceReturnAnnotationName,
 )
 
 src1 = """
@@ -714,7 +715,6 @@ def testQualifiedReturnAnnotations(
 @pytest.mark.parametrize(
     'annotation',
     [
-        '',
         'None',
         'IterableDataset[int]',
         'IteratorResult',
@@ -742,13 +742,12 @@ def testUnrelatedReturnAnnotations(annotation: str) -> None:
     recognized by any of the detectors, and are not found as qualified
     generator or iterator names either.
 
-    The cases cover a missing annotation, ``None``, names that merely start
-    with one of the six names (such as ``IterableDataset``), a matching name
-    nested inside another type or a union, a double subscript, a call, a
-    qualifier whose root is not a plain name, and string forward references.
+    The cases cover ``None``, names that merely start with one of the six names
+    (such as ``IterableDataset``), a matching name nested inside another type
+    or a union, a double subscript, a call, a qualifier whose root is not a
+    plain name, and string forward references.
     """
-    returnAnnotation = f' -> {annotation}' if annotation else ''
-    node = ast.parse(f'def func(){returnAnnotation}: ...').body[0]
+    node = ast.parse(f'def func() -> {annotation}: ...').body[0]
     assert isinstance(node, ast.FunctionDef)
     assert getGeneratorAnnotationKind(node) is None
     assert not hasGeneratorAsReturnAnnotation(node)
@@ -760,8 +759,7 @@ def testUnrelatedReturnAnnotations(annotation: str) -> None:
 @pytest.mark.parametrize(
     ('annotation', 'bareName', 'qualifiedName'),
     [
-        # No return annotation, or one that is not a name
-        ('', None, None),
+        # Not a name
         ('None', None, None),
         ('"typing.Iterator[int]"', None, None),
         ('Iterator[int] | None', None, None),
@@ -828,8 +826,47 @@ def testGetReturnAnnotationName(
     spacing make no difference. Each case runs for both ``def`` and ``async
     def``.
     """
-    returnAnnotation = f' -> {annotation}' if annotation else ''
-    node = ast.parse(f'{funcKeyword} func(){returnAnnotation}: ...').body[0]
+    src = f'{funcKeyword} func() -> {annotation}: ...'
+    node = ast.parse(src).body[0]
     assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     assert _getReturnAnnotationName(node) == bareName
     assert getQualifiedGeneratorOrIteratorName(node) == qualifiedName
+
+
+@pytest.mark.parametrize('funcKeyword', ['def', 'async def'])
+def testReturnAnnotationNameWithoutAnnotation(funcKeyword: str) -> None:
+    """
+    Test that neither helper finds a name when there is no return annotation.
+    """
+    node = ast.parse(f'{funcKeyword} func(): ...').body[0]
+    assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    assert _getReturnAnnotationName(node) is None
+    assert getQualifiedGeneratorOrIteratorName(node) is None
+
+
+@pytest.mark.parametrize(
+    ('annotation', 'newName', 'expected'),
+    [
+        ('typing.Iterator', 'Iterator', 'Iterator'),
+        ('typing.Iterator[int]', 'Iterator', 'Iterator[int]'),
+        (
+            'collections.abc.Generator[int, None, t.Any]',
+            'Generator',
+            'Generator[int, None, t.Any]',
+        ),
+    ],
+)
+def testReplaceReturnAnnotationName(
+        annotation: str,
+        newName: str,
+        expected: str,
+) -> None:
+    """
+    Test that replaceReturnAnnotationName() replaces the name, keeps the
+    subscript, and doesn't change the original function.
+    """
+    node = ast.parse(f'def func() -> {annotation}: ...').body[0]
+    assert isinstance(node, ast.FunctionDef)
+    newNode = replaceReturnAnnotationName(node, newName)
+    assert ast.unparse(newNode) == f'def func() -> {expected}:\n    ...'
+    assert ast.unparse(node) == f'def func() -> {annotation}:\n    ...'
