@@ -5,6 +5,9 @@
 - Fixed
   - Native `# noqa` comments no longer suppress violations by matching only
     part of a code, such as `DOC101` inside `DOC1010` or `XDOC101` (#358)
+- Maintenance
+  - Updated `actions/checkout` and `actions/setup-python` from v3 to v7 in the
+    GitHub workflows, because v3 runs on Node 16, which is end-of-life (#318)
 
 ## [0.12.1] - 2026-12-24
 
