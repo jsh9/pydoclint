@@ -127,7 +127,8 @@ function signatures. The core architecture consists of:
 
 ## 5. Code review rules
 
-When you review a change, check its tests for the following:
+When you review a change, review all of it: the code, the tests, and the docs.
+For the tests, also check these two things, which are easy to miss:
 
 1. The docstring of every test function that was added or changed describes
    what the function really tests.
