@@ -6,7 +6,14 @@
   - With `--check-yield-types=False`, functions that yield and also return a
     value no longer get an extra `DOC405` when they are annotated as a
     `Generator` (as `DOC405` asks), an `Iterator` or an `Iterable`. They get
-    `DOC405` just as when yield types are checked
+    `DOC405` just as when yield types are checked (#347)
+- Maintenance
+  - Updated `actions/checkout` and `actions/setup-python` from v3 to v7 in the
+    GitHub workflows, because v3 runs on Node 16, which is end-of-life (#318)
+
+## [0.12.1] - 2026-12-24
+
+- Fixed
   - A default value alone (`value=3` in the signature, `value : , default=3` in
     the docstring) is no longer treated as a type hint, so it no longer hides
     `DOC106`/`DOC107`/`DOC109`/`DOC110` or causes `DOC108`/`DOC111` (#313)
@@ -17,6 +24,14 @@
   - Arguments documented in a different order, with type hints that are equal
     but written differently (such as `Dict[str, int]` and `Dict[str,int]`), no
     longer get an empty `DOC105` next to `DOC104` (#339)
+  - Return annotations containing `#` or `]` inside a string literal (such as
+    `Annotated[int, "#x"]` and `Literal['a]', 'b']`) no longer crash with
+    `SyntaxError`: with `--style=numpy` as the return type, and in every style
+    as the yield type or the return type of a generator (such as
+    `Iterator[Annotated[int, "#x"]]`) (#343)
+  - With `--style=numpy`, a one-element tuple return annotation whose element
+    isn't a plain name (such as `tuple[list[int]]` or `tuple[int | None]`) no
+    longer crashes with `EdgeCaseError` (#345)
 - Changed
   - With `--check-arg-defaults=True`, documented defaults of function arguments
     are compared with the signature even when a type-hint option is off, and
@@ -27,6 +42,8 @@
     behavior changes (#314)
   - Pinned `tox<4.67.14` in CI, because tox 4.67.14 breaks `tox-gh-actions`
     3.5.0 and every CI job on Python 3.11+ failed at startup
+- Full diff
+  - https://github.com/jsh9/pydoclint/compare/0.12.0...0.12.1
 
 ## [0.12.0] - 2026-10-28
 

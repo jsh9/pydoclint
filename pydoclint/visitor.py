@@ -59,8 +59,8 @@ from pydoclint.utils.visitor_helper import (
     checkNameOrderAndTypeHintsOfDocArgsAgainstCodeArgs,
     checkReturnTypesForViolations,
     checkYieldTypesForViolations,
-    extractReturnTypeFromGeneratorAnnotation,
     extractYieldTypeFromGeneratorOrIteratorAnnotation,
+    getReturnAnnotationToDocument,
     getReturnTypeToDocument,
     removeDocstringDefaults,
     shouldIgnoreArgumentName,
@@ -825,11 +825,9 @@ class Visitor(ast.NodeVisitor):
                 mismatchesWithReturnType: list[Violation] = []
                 checkReturnTypesForViolations(
                     style=self.style,
-                    returnAnnotation=ReturnAnnotation(
-                        getReturnTypeToDocument(
-                            returnAnno,
-                            generatorAnnotationKind=generatorAnnotationKind,
-                        )
+                    returnAnnotation=getReturnAnnotationToDocument(
+                        returnAnno,
+                        generatorAnnotationKind=generatorAnnotationKind,
                     ),
                     violationList=mismatchesWithReturnType,
                     returnSection=returnSec,
@@ -910,7 +908,7 @@ class Visitor(ast.NodeVisitor):
         if not docstringHasYieldsSection:
             extract = extractYieldTypeFromGeneratorOrIteratorAnnotation
             yieldType: str | None = extract(
-                returnAnnoText=returnAnno.annotation,
+                returnAnnoText=returnAnno.rawAnnotation,
                 generatorAnnotationKind=generatorAnnotationKind,
                 hasIteratorOrIterableAsReturnAnnotation=hasIterAsRetAnno,
             )
@@ -1035,7 +1033,6 @@ class Visitor(ast.NodeVisitor):
         returnSec: list[ReturnArg] = doc.returnSection
 
         # Check the return section in the docstring
-        retTypeInGenerator: str | None
         if not docstringHasReturnSection:
             if doc.isShortDocstring and self.skipCheckingShortDocstrings:
                 pass
@@ -1062,13 +1059,12 @@ class Visitor(ast.NodeVisitor):
                     violations.append(v201)
         elif self.checkReturnTypes:
             if generatorAnnotationKind is not None:
-                retTypeInGenerator = extractReturnTypeFromGeneratorAnnotation(
-                    returnAnnoText=returnAnno.annotation,
-                    generatorAnnotationKind=generatorAnnotationKind,
-                )
                 checkReturnTypesForViolations(
                     style=self.style,
-                    returnAnnotation=ReturnAnnotation(retTypeInGenerator),
+                    returnAnnotation=getReturnAnnotationToDocument(
+                        returnAnno,
+                        generatorAnnotationKind=generatorAnnotationKind,
+                    ),
                     violationList=violations,
                     returnSection=returnSec,
                     violation=v203,

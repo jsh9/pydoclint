@@ -10,6 +10,7 @@ from pydoclint.utils.generic import (
     isUnderscoreOnlyName,
     specialEqual,
     stripQuotes,
+    unparseAnnotationWithoutQuotes,
 )
 
 src1 = """
@@ -102,6 +103,49 @@ def testCollectFuncArgs(src: str, expected: list[str]) -> None:
 )
 def testStripQuotes(string: str, expected: str) -> None:
     assert stripQuotes(string) == expected
+
+
+@pytest.mark.parametrize(
+    ('annotation', 'expected'),
+    [
+        ('int', 'int'),
+        ('None', 'None'),
+        ('...', '...'),
+        ('a.b.MyClass', 'a.b.MyClass'),
+        ('dict[str,int]', 'dict[str, int]'),
+        ('int|None', 'int | None'),
+        ('Callable[[int,str],bool]', 'Callable[[int, str], bool]'),
+        # Quotes are removed, except in `Literal[...]`
+        ('"MyClass"', 'MyClass'),
+        ("'MyClass'", 'MyClass'),
+        ('list["MyClass"]', 'list[MyClass]'),
+        ('dict[str, "MyClass"] | None', 'dict[str, MyClass] | None'),
+        ('Literal["a", "b"]', "Literal['a', 'b']"),
+        ('Literal["a", "b"] | "MyClass"', "Literal['a', 'b'] | MyClass"),
+        # What was inside the quotes is formatted like the rest
+        ('"dict[str,int]"', 'dict[str, int]'),
+        ('" int "', 'int'),
+        ('list["int|None"]', 'list[int | None]'),
+        ('\'Dict[str,"MyClass"]\'', 'Dict[str, MyClass]'),
+        ('\'Literal["a"]\'', "Literal['a']"),
+        ('Annotated[int, "x>0"]', 'Annotated[int, x > 0]'),
+        # ...unless it isn't valid Python
+        ('"a b"', 'a b'),
+        ('""', ''),
+        ('"dict[str,"', 'dict[str,'),
+        ('Annotated[int, "some words"]', 'Annotated[int, some words]'),
+        # A `#` or a `]` inside a string is not a comment or the end of the
+        # subscript. See https://github.com/jsh9/pydoclint/issues/343
+        ('Annotated[int, "#x"]', 'Annotated[int, #x]'),
+        ("Literal['a]', 'b']", "Literal['a], b]"),
+        ('tuple[Annotated[int, "#x"], str]', 'tuple[Annotated[int, #x], str]'),
+        ('"#x"', '#x'),
+        ('"]"', ']'),
+    ],
+)
+def testUnparseAnnotationWithoutQuotes(annotation: str, expected: str) -> None:
+    node: ast.expr = ast.parse(annotation, mode='eval').body
+    assert unparseAnnotationWithoutQuotes(node) == expected
 
 
 @pytest.mark.parametrize(
