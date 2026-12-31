@@ -16,7 +16,7 @@
     recognized. This undoes a part of 0.12.0 (#317), so that every name that
     pydoclint treats specially follows the same rule. To fix the new
     violations, import the name directly (such as
-    `from collections.abc import Iterator`)
+    `from collections.abc import Iterator`) (#362)
   - As a result, `np.random.Generator` is no longer treated like
     `typing.Generator`, so a missing "Returns" section is reported (`DOC203`
     next to `DOC201`)
