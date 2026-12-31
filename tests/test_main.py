@@ -2824,8 +2824,7 @@ def testIgnoredClassAttributeNamesAreExactExtras(
         (
             '.py',
             [
-                # Twice: once when the "Returns" section is checked, and once when
-                # the "Yields" section is checked
+                # Once for the "Returns" section, once for the "Yields" section
                 'DOC405: Function `yieldAndReturn` has both "return" and'
                 ' "yield" statements. Please use Generator[YieldType,'
                 ' SendType, ReturnType] as the return type annotation, and'

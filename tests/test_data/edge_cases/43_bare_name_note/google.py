@@ -1,5 +1,6 @@
-# pydoclint recognizes `Iterator[int]`, but not `typing.Iterator[int]`. So every
-# function in this file gets violations. Some of them end with this note:
+# pydoclint recognizes `Iterator[int]`, but not `typing.Iterator[int]`. So the
+# functions in this file get violations, unless their docstrings say otherwise.
+# Some of the violations end with this note:
 #
 #     (Note: pydoclint only recognizes the bare name `Iterator`, not
 #     `typing.Iterator`. [...] please import it directly and write `Iterator`

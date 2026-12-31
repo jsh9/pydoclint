@@ -1176,7 +1176,9 @@ def shouldUseBareName(
 
     It should only if the function yields. Otherwise, the annotation may be
     another type that ends with the same name (such as
-    ``np.random.Generator``), or the "Yields" section may be the mistake.
+    ``np.random.Generator``), or the "Yields" section may be the mistake. If
+    the function also returns a value, only ``Generator`` should be a bare
+    name, because no other name is a correct annotation for it.
 
     Parameters
     ----------

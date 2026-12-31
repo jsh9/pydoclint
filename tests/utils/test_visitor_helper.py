@@ -2610,8 +2610,8 @@ def testGenerateBareNameNote(qualifiedName: str, expected: str) -> None:
         ('typing.Iterator', 'yield 1', True, False, True),
         ('typing.Iterator', 'yield 1', False, False, True),
         ('typing.Iterator', 'yield 1\n    return', True, False, True),
-        # A function that yields and returns a value needs a generator
         ('typing.Iterator', 'yield from [1, 2]', True, False, True),
+        # A function that yields and returns a value needs a generator
         ('typing.Generator', 'yield 1\n    return 2', True, False, True),
         (
             'collections.abc.Generator',
@@ -2636,6 +2636,7 @@ def testGenerateBareNameNote(qualifiedName: str, expected: str) -> None:
         ('typing.Iterator', '...', False, True, False),
         ('typing.Iterator', 'return iter([1])', True, True, False),
         ('typing.Iterator', 'return', True, True, False),
+        # A placeholder body can still have "yield" statements
         ('typing.Iterator', 'yield 1', False, True, True),
         # A real body that doesn't yield
         ('typing.Iterator', '...', True, False, False),
@@ -2739,13 +2740,22 @@ def testGetBareName(qualifiedName: str, expected: str) -> None:
             [201],
             ['DOC201: does not have a return section in docstring'],
         ),
-        # The same violation is there twice, and one of the two goes away
+        # The same code is there twice, and one of the two goes away
         (
             [201, 201],
             [201],
             [
                 'DOC201: does not have a return section in docstring',
                 'DOC201: does not have a return section in docstring (A note.)',
+            ],
+        ),
+        # The same code is there twice, and neither goes away
+        (
+            [201, 201],
+            [201, 201],
+            [
+                'DOC201: does not have a return section in docstring',
+                'DOC201: does not have a return section in docstring',
             ],
         ),
         # Another violation appears instead
@@ -2763,17 +2773,34 @@ def testAddNoteToViolations(
 ) -> None:
     """
     Test that addNoteToViolations() adds the note to the violations that go
-    away, that is, those that are not among the remaining violations. The
-    violations that were passed in don't change.
+    away, that is, those that are not among the remaining violations.
+
+    The violations are matched one by one, and only by their codes: the
+    remaining violations here have a different message, which doesn't matter.
     """
-    violations = [Violation(code=code, line=1) for code in codes]
-    before = list(map(str, violations))
     newViolations = addNoteToViolations(
-        violations,
+        [Violation(code=code, line=1) for code in codes],
         note='(A note.)',
         remainingViolations=[
-            Violation(code=code, line=1) for code in remainingCodes
+            Violation(code=code, line=1, msgPostfix='Different.')
+            for code in remainingCodes
         ],
     )
     assert list(map(str, newViolations)) == expected
-    assert list(map(str, violations)) == before
+
+
+def testAddNoteToViolationsKeepsOriginals() -> None:
+    """
+    Test that addNoteToViolations() gives a new list, and doesn't change the
+    list and the violations that were passed in.
+    """
+    violations = [Violation(code=201, line=1)]
+    newViolations = addNoteToViolations(
+        violations, note='(A note.)', remainingViolations=[]
+    )
+    assert list(map(str, newViolations)) == [
+        'DOC201: does not have a return section in docstring (A note.)'
+    ]
+    assert list(map(str, violations)) == [
+        'DOC201: does not have a return section in docstring'
+    ]

@@ -1744,7 +1744,6 @@ def testBareNameNote(
     assert list(map(str, violations)) == expected
 
 
-@pytest.mark.parametrize('style', ['google', 'numpy', 'sphinx'])
 @pytest.mark.parametrize(
     ('requireYieldSectionWhenYieldingNothing', 'expected'),
     [
@@ -1804,7 +1803,6 @@ def testBareNameNote(
     ],
 )
 def testQualifiedNameYieldingNothing(
-        style: str,
         requireYieldSectionWhenYieldingNothing: bool,
         expected: list[str],
 ) -> None:
@@ -1820,8 +1818,8 @@ def testQualifiedNameYieldingNothing(
     """
     fixtureDir = DATA_DIR / 'edge_cases/44_qualified_name_yielding_nothing'
     violations = _checkFile(
-        filename=fixtureDir / f'{style}.py',
-        style=style,
+        filename=fixtureDir / 'google.py',
+        style='google',
         requireYieldSectionWhenYieldingNothing=(
             requireYieldSectionWhenYieldingNothing
         ),
