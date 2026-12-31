@@ -101,22 +101,28 @@ def testDocCodePattern(text: str, expected: list[tuple[int, str]]) -> None:
     assert _findCodes(text) == expected
 
 
-@pytest.mark.parametrize(
-    ('numDigits', 'isCode'),
-    [(1, True), (2, True), (3, True), (4, False), (5, False)],
-)
-def testDocCodePattern_everyNumber(numDigits: int, isCode: bool) -> None:
+@pytest.mark.parametrize('numDigits', [1, 2, 3])
+def testDocCodePattern_oneToThreeDigits(numDigits: int) -> None:
     """
-    Ensure every number of one to three digits makes a code, and that a number
-    with more digits doesn't, not even in part.
+    Ensure "DOC" with one, two, or three digits is a code, whatever the digits.
+
+    With three digits, for example, this tries DOC000, DOC001, ..., DOC999.
     """
-    codes = [f'DOC{num:0{numDigits}d}' for num in range(10**numDigits)]
-    wrong = [
-        code
-        for code in codes
-        if _findCodes(code) != ([(0, code)] if isCode else [])
-    ]
-    assert wrong == []
+    for number in range(10**numDigits):
+        code = 'DOC' + str(number).zfill(numDigits)
+        assert _findCodes(code) == [(0, code)]
+
+
+@pytest.mark.parametrize('numDigits', [4, 5])
+def testDocCodePattern_moreThanThreeDigits(numDigits: int) -> None:
+    """
+    Ensure "DOC" with four or five digits is not a code, whatever the digits.
+
+    Finding only a part of it, such as DOC101 in DOC1010, would be wrong too.
+    """
+    for number in range(10**numDigits):
+        text = 'DOC' + str(number).zfill(numDigits)
+        assert _findCodes(text) == []
 
 
 @pytest.mark.parametrize('char', string.printable)
