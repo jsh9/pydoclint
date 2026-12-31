@@ -68,7 +68,7 @@ def prefix(arg1: int, arg2: int) -> None:  # noqa: DOC1
 
 
 def placeholder(arg1: int, arg2: int) -> None:  # noqa: DOC1xx
-    """Report nothing, because the list ends after DOC1.
+    """Report nothing, because the list ends before "xx", and DOC1 is a prefix.
 
     Args:
         arg1 (int): Documented argument.
@@ -78,7 +78,7 @@ def placeholder(arg1: int, arg2: int) -> None:  # noqa: DOC1xx
 
 
 def codeAfterPlaceholder(arg1: int, arg2: int) -> None:  # noqa: DOC2xx, DOC101
-    """Report DOC101 and DOC103, because the list ends after DOC2.
+    """Report DOC101 and DOC103, because the list ends before "xx".
 
     Args:
         arg1 (int): Documented argument.

@@ -12,7 +12,8 @@
     whitespace, and the list ends at the first thing that isn't a code. Some
     comments suppress less than before: `# noqa: DOC101 and DOC103` and
     `# noqa: DOC101;DOC103` only suppress `DOC101`, and `# noqa: see DOC101`
-    and `# noqa: DOC101DOC103` suppress nothing (#360)
+    and `# noqa: DOC101DOC103` suppress nothing. If a comment has more than one
+    `noqa`, the first `# noqa` counts (#360)
 - Maintenance
   - Updated `actions/checkout` and `actions/setup-python` from v3 to v7 in the
     GitHub workflows, because v3 runs on Node 16, which is end-of-life (#318)

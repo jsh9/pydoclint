@@ -16,7 +16,7 @@ ALL_CODES: list[str] = [
     Violation(line=0, code=code).fullErrorCode for code in VIOLATION_CODES
 ]
 
-ASCII_LETTERS_AND_DIGITS = string.ascii_letters + string.digits
+ASCII_LETTERS_AND_DIGITS: str = string.ascii_letters + string.digits
 
 NON_ASCII_CHARS: list[str] = [
     '\u00e9',  # Latin small letter e with acute
@@ -125,9 +125,9 @@ def testDocCodePattern_extraChar(code: str, char: str) -> None:
     """
     Test adding one character directly before or after a code.
 
-    The result is not a code anymore, as in XDOC101, "DOC101,", and DOC1010.
-    The only exception is a digit after a code with one or two digits: DOC10
-    and "3" give DOC103, which is another code.
+    The result is not a code anymore, as in XDOC101, "DOC101,", "DOC101é", and
+    DOC1010. The only exception is an ASCII digit after a code with one or two
+    digits: DOC10 and "3" give DOC103, which is another code.
     """
     # Only an ASCII digit can extend a code, and only up to three digits
     isLongerCode = char in string.digits and code != 'DOC101'
@@ -174,6 +174,9 @@ def testNoqaCodeListPattern(text: str, expected: str | None) -> None:
     """
     Ensure NOQA_CODE_LIST_REGEX_PATTERN takes codes of any linter from the
     start of a text, and stops at the first thing that is not a code.
+
+    - From "F401, DOC101 and DOC103", it takes "F401, DOC101 ".
+    - From "see DOC101", it takes nothing.
     """
     match = NOQA_CODE_LIST_REGEX_PATTERN.match(text)
     assert (match.group(0) if match else None) == expected
@@ -211,6 +214,10 @@ def testNoqaCodeListPattern(text: str, expected: str | None) -> None:
             {'DOC2'},
         ),
         (
+            '# DOC101 comes before noqa: DOC103',
+            {'DOC103'},
+        ),
+        (
             '# noqa: F401, W503',
             set(),
         ),
@@ -226,8 +233,49 @@ def testNoqaCodeListPattern(text: str, expected: str | None) -> None:
 )
 def testParseNoqaComment(comment: str, expected: set[str]) -> None:
     """
-    Ensure DOC codes are only read from a comment that has ``noqa`` and a
-    colon, and that codes of other linters are ignored.
+    Ensure DOC codes are only read after ``noqa`` and a colon, and that codes
+    of other linters are ignored.
+
+    - "# noqa: F401, DOC101" has the code DOC101.
+    - "# noqa DOC101" and "# DOC101" have no codes.
+    """
+    assert parseNoqaComment(comment) == expected
+
+
+@pytest.mark.parametrize(
+    ('comment', 'expected'),
+    [
+        # Any or no whitespace between "#" and "noqa"
+        ('#noqa: DOC101', {'DOC101'}),
+        ('#   noqa: DOC101', {'DOC101'}),
+        ('#\tnoqa: DOC101', {'DOC101'}),
+        ('## noqa: DOC101', {'DOC101'}),
+        # "noqa" must be a whole word
+        ('# xnoqa: DOC101', set()),
+        ('# noqas: DOC101', set()),
+        ('# noqa_reason: DOC101', set()),
+        ('# noqas are needed here, noqa: DOC101', {'DOC101'}),
+        # If "# " comes before every "noqa", the first one is read
+        ('# noqa: DOC101  # noqa: DOC103', {'DOC101'}),
+        ('# noqa: E501  # noqa: DOC101', set()),
+        ('# noqa  # noqa: DOC101', set()),
+        # If "# " comes before only one "noqa", that one is read
+        ('# see the noqa docs  # noqa: DOC101', {'DOC101'}),
+        ('# reason noqa: DOC103  # NOQA: DOC101', {'DOC101'}),
+        ('#noqa: E501  # noqa: DOC101', {'DOC101'}),
+        # If "# " comes before none of them, the first one is read
+        ('#noqa: DOC101  #noqa: DOC103', {'DOC101'}),
+        ('# see the noqa docs, noqa: DOC101', set()),
+    ],
+)
+def testParseNoqaComment_whichNoqa(comment: str, expected: set[str]) -> None:
+    """
+    Ensure the codes are read from the right ``noqa`` of a comment.
+
+    - The first "# noqa", written exactly like this, comes first, as in flake8.
+      So "# see the noqa docs  # noqa: DOC101" has the code DOC101.
+    - Without one, the first other word "noqa" is read. So "#noqa: DOC101" has
+      the code DOC101 too.
     """
     assert parseNoqaComment(comment) == expected
 
@@ -256,7 +304,6 @@ def testParseNoqaComment(comment: str, expected: set[str]) -> None:
         ('DOC101/DOC103', {'DOC101'}),
         ('DOC101, 1, DOC103', {'DOC101'}),
         ('DOC101, DOC, DOC103', {'DOC101'}),
-        ('DOC101 # noqa: DOC103', {'DOC101'}),
         ('DOC101和DOC103', {'DOC101'}),
         ('DOC101 和 DOC103', {'DOC101'}),
         ('DOC101и DOC103', {'DOC101'}),
@@ -266,7 +313,6 @@ def testParseNoqaComment(comment: str, expected: set[str]) -> None:
         ('`DOC101`', set()),
         (',DOC101', set()),
         ('忽略DOC101', set()),
-        ('# noqa: DOC101', set()),
         ('', set()),
         (' ', set()),
         (',', set()),
@@ -274,7 +320,7 @@ def testParseNoqaComment(comment: str, expected: set[str]) -> None:
         ('F401, DOC101', {'DOC101'}),
         ('F401 DOC101 E501 DOC103', {'DOC101', 'DOC103'}),
         ('F401, E501', set()),
-        # So are codes that only contain a DOC code
+        # So are longer codes that have a DOC code inside them
         ('DOC1010', set()),
         ('DOC' + '1' * 50, set()),
         ('DOC1010, DOC103', {'DOC103'}),
@@ -287,7 +333,7 @@ def testParseNoqaComment(comment: str, expected: set[str]) -> None:
         ('DOC101xDOC103', set()),
         ('DOC101F401', set()),
         ('DOC101DOC103, DOC201', {'DOC201'}),
-        # Letters after the digits end the list too
+        # Letters without digits end the list, also right after a code
         ('DOC1xx', {'DOC1'}),
         ('DOC1XX', {'DOC1'}),
         ('DOC10x', {'DOC10'}),
@@ -312,8 +358,14 @@ def testParseNoqaComment_codeList(
         noqa: str, codeText: str, expected: set[str]
 ) -> None:
     """
-    Ensure only the codes in the list right after the colon count, however the
-    comment is written before the codes.
+    Ensure only the DOC codes in the list right after the colon count.
+
+    - "# noqa: DOC101 and DOC103" only has DOC101, because "and" ends the list.
+    - "# noqa: see DOC101" has no codes, because the list must start right after
+      the colon.
+
+    Every case runs with several ways to write the comment up to the colon,
+    such as "# noqa:" and "# reason NOQA :".
     """
     assert parseNoqaComment(noqa + codeText) == expected
 
@@ -342,10 +394,10 @@ def testParseNoqaComment_charBetweenCodes(
     Test putting one character between DOC101 and DOC103.
 
     - A comma or whitespace separates them, so both codes count.
-    - A letter or digit joins them into one unknown code, such as
+    - An ASCII letter or digit joins them into one unknown code, such as
       DOC101xDOC103, so neither code counts.
     - Any other character ends the list, so only DOC101 counts. For example,
-      this is the case for "DOC101;DOC103".
+      this is the case for "DOC101;DOC103" and "DOC101éDOC103".
     """
     actual = {c: parseNoqaComment(f'# noqa: DOC101{c}DOC103') for c in chars}
     assert actual == dict.fromkeys(chars, expected)
@@ -372,8 +424,11 @@ def testParseNoqaComment_charBeforeFirstCode(
     """
     Test putting one character between the colon and the first code.
 
-    Only whitespace is allowed there. With any other character, as in "#
-    noqa:(DOC101", the comment has no list of codes, so nothing counts.
+    - Whitespace is allowed there, so DOC101 counts.
+    - An ASCII letter becomes a part of the code: XDOC101 is not a pydoclint
+      code, so nothing counts.
+    - With any other character, the comment has no list of codes, so nothing
+      counts. For example, this is the case for "# noqa:(DOC101".
     """
     actual = {c: parseNoqaComment(f'# noqa:{c}DOC101') for c in chars}
     assert actual == dict.fromkeys(chars, expected)
@@ -402,13 +457,37 @@ def testParseNoqaComment_charAfterLastCode(
     """
     Test putting one character directly after the last code.
 
-    - A digit changes the code: DOC1010 is not a pydoclint code, so nothing
-      counts.
+    - An ASCII digit changes the code: DOC1010 is not a pydoclint code, so
+      nothing counts.
     - Any other character only ends the list, so DOC101 still counts. For
-      example, this is the case for "DOC101." and "DOC101x".
+      example, this is the case for "DOC101.", "DOC101x", and "DOC101é".
     """
     actual = {c: parseNoqaComment(f'# noqa: DOC101{c}') for c in chars}
     assert actual == dict.fromkeys(chars, expected)
+
+
+def testParseNoqaComment_everyNonAsciiCharBetweenCodes() -> None:
+    """
+    Test putting every non-ASCII character up to U+FFFF, which covers most
+    languages in use today, between DOC101 and DOC103.
+
+    - Whitespace separates the codes, so both count.
+    - Four letters, such as the Turkish dotless i (U+0131), are the same as an
+      ASCII letter for a regex that ignores case. As in flake8, they join the
+      codes into one unknown code, so neither counts.
+    - Any other character ends the list, so only DOC101 counts, as in
+      "DOC101éDOC103".
+    """
+    for codePoint in range(0x80, 0x10000):
+        char = chr(codePoint)
+        if char.isspace():
+            expected = {'DOC101', 'DOC103'}
+        elif char in '\u0130\u0131\u017f\u212a':
+            expected = set()
+        else:
+            expected = {'DOC101'}
+
+        assert parseNoqaComment(f'# noqa: DOC101{char}DOC103') == expected
 
 
 @pytest.mark.parametrize('code', ALL_CODES)
@@ -430,9 +509,13 @@ def testNoqaCommentSuppressesOnlyItsOwnCode(
         template: str, suppressesCode: bool, code: str
 ) -> None:
     """
-    Ensure a code in the list suppresses itself and no other code, and that it
-    suppresses nothing outside the list or inside a longer code, for every
-    violation code.
+    Test every violation code in several comments. With DOC101 as the code:
+
+    - In the list, it suppresses itself and no other code. For example,
+      "# noqa: DOC101", "# noqa: F401, DOC101", and "# noqa: DOC101 the reason".
+    - Outside the list, it suppresses nothing: "# noqa: see DOC101".
+    - In a longer code, it suppresses nothing: "# noqa: DOC1010",
+      "# noqa: XDOC101", and "# noqa: DOC101F401".
     """
     suppressedCodes = parseNoqaComment('# noqa: ' + template.format(code=code))
     actual = {c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)}

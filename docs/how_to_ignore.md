@@ -43,17 +43,19 @@ Put the codes right after the colon, and separate them with commas or
 whitespace. As in _flake8_, the list ends at the first thing that isn't a code,
 so an explanation must come after the last code:
 
-| Comment                                  | What it suppresses  |
-| ---------------------------------------- | ------------------- |
-| `# noqa: DOC101, DOC103`                 | `DOC101`, `DOC103`  |
-| `# noqa: DOC101 DOC103`                  | `DOC101`, `DOC103`  |
-| `# noqa: F401, DOC101`                   | `DOC101`            |
-| `# noqa: DOC101, DOC103 documented in X` | `DOC101`, `DOC103`  |
-| `# noqa: DOC101 and DOC103`              | `DOC101`            |
-| `# noqa: DOC1xx, DOC201`                 | Every `DOC1xx` code |
-| `# noqa: documented in X, DOC101`        | Nothing             |
+| Comment                                  | What it suppresses                    |
+| ---------------------------------------- | ------------------------------------- |
+| `# noqa: DOC101, DOC103`                 | `DOC101`, `DOC103`                    |
+| `# noqa: DOC101 DOC103`                  | `DOC101`, `DOC103`                    |
+| `# noqa: F401, DOC101`                   | `DOC101`                              |
+| `# noqa: DOC101, DOC103 documented in X` | `DOC101`, `DOC103`                    |
+| `# noqa: DOC101 and DOC103`              | `DOC101`                              |
+| `# noqa: DOC1xx, DOC201`                 | Every `DOC1xx` code, but not `DOC201` |
+| `# noqa: documented in X, DOC101`        | Nothing                               |
 
-Unlike in _flake8_, a `# noqa` comment without any codes suppresses nothing.
+A comment without a list of codes right after the colon, such as the last one
+in the table or a bare `# noqa`, suppresses nothing. This is different from
+_flake8_, where such a comment suppresses every violation on its line.
 
 ## 2. As a _flake8_ plugin
 

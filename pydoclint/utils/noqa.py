@@ -16,7 +16,9 @@ ALLOWED_NOQA_LOCATIONS = {'definition', 'docstring'}
 # Native mode reads the codes of a noqa comment by the same rule as flake8:
 # they come right after the colon, separated by commas or whitespace, and the
 # list ends at the first thing that is not a code. The list can also have codes
-# of other linters, so the pattern accepts them too.
+# of other linters, so the pattern accepts them too. As in flake8's pattern,
+# the separator is optional: codes without one, such as `DOC101DOC103`, stay in
+# the list as a single item, which is not a DOC code.
 NOQA_CODE_LIST_REGEX_PATTERN = re.compile(
     r'(?:[A-Z]+[0-9]+[,\s]*)+', flags=re.IGNORECASE
 )
@@ -35,6 +37,17 @@ def parseNoqaComment(comment: str) -> set[str]:
     whitespace. The list ends at the first thing that is not a code, as in
     flake8.
 
+    Some things are different from flake8 on purpose:
+
+    - A comment without a list of codes, such as ``# noqa`` or
+      ``# noqa: see DOC101``, suppresses nothing. In flake8, it suppresses
+      everything.
+    - Codes may be lowercase.
+    - Any whitespace is allowed before and after the colon.
+    - flake8 only reads the first ``# noqa``, written exactly like this. If a
+      comment has none, native mode reads the first other word ``noqa``, as in
+      ``#noqa: DOC101`` and ``# reason noqa: DOC101``.
+
     Parameters
     ----------
     comment : str
@@ -45,15 +58,13 @@ def parseNoqaComment(comment: str) -> set[str]:
     set[str]
         A set of uppercase DOC error codes listed in the comment.
     """
-    commentBody = comment.lstrip('#').strip()
-    if not commentBody:
-        return set()
-
-    noqaMatch = re.search(r'\bnoqa\b', commentBody, flags=re.IGNORECASE)
+    noqaMatch = re.search(
+        r'# noqa\b', comment, flags=re.IGNORECASE
+    ) or re.search(r'\bnoqa\b', comment, flags=re.IGNORECASE)
     if noqaMatch is None:
         return set()
 
-    remainder = commentBody[noqaMatch.end() :]
+    remainder = comment[noqaMatch.end() :]
     remainder = remainder.lstrip()
     if not remainder.startswith(':'):
         return set()
