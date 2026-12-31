@@ -73,6 +73,10 @@ NON_ASCII_WHITESPACE: list[str] = [
     ],
 )
 def testDocCodePattern(text: str, isCode: bool) -> None:
+    """
+    Ensure DOC_CODE_PATTERN accepts a text only if the whole text is one DOC
+    code.
+    """
     assert bool(DOC_CODE_PATTERN.fullmatch(text)) is isCode
 
 
@@ -81,6 +85,10 @@ def testDocCodePattern(text: str, isCode: bool) -> None:
     [(1, True), (2, True), (3, True), (4, False), (5, False)],
 )
 def testDocCodePattern_everyNumber(numDigits: int, isCode: bool) -> None:
+    """
+    Ensure every number of one to three digits makes a code, and that a number
+    with more digits doesn't.
+    """
     codes = [f'DOC{num:0{numDigits}d}' for num in range(10**numDigits)]
     wrong = [
         code
@@ -95,6 +103,10 @@ def testDocCodePattern_everyNumber(numDigits: int, isCode: bool) -> None:
 )
 @pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
 def testDocCodePattern_extraChar(code: str, char: str) -> None:
+    """
+    Ensure one extra character before or after a code invalidates it, unless it
+    is a digit that makes a longer code.
+    """
     # Only an ASCII digit can extend a code, and only up to three digits
     isLongerCode = char in string.digits and code != 'DOC101'
     assert bool(DOC_CODE_PATTERN.fullmatch(code + char)) is isLongerCode
@@ -137,6 +149,10 @@ def testDocCodePattern_extraChar(code: str, char: str) -> None:
     ],
 )
 def testNoqaCodeListPattern(text: str, expected: str | None) -> None:
+    """
+    Ensure NOQA_CODE_LIST_PATTERN takes codes of any linter from the start of a
+    text, and stops at the first thing that is not a code.
+    """
     match = NOQA_CODE_LIST_PATTERN.match(text)
     assert (match.group(0) if match else None) == expected
 
@@ -187,6 +203,10 @@ def testNoqaCodeListPattern(text: str, expected: str | None) -> None:
     ],
 )
 def testParseNoqaComment(comment: str, expected: set[str]) -> None:
+    """
+    Ensure DOC codes are only read from a comment that has ``noqa`` and a
+    colon, and that codes of other linters are ignored.
+    """
     assert parseNoqaComment(comment) == expected
 
 
@@ -269,6 +289,10 @@ def testParseNoqaComment(comment: str, expected: set[str]) -> None:
 def testParseNoqaComment_codeList(
         noqa: str, codeText: str, expected: set[str]
 ) -> None:
+    """
+    Ensure only the codes in the list right after the colon count, however the
+    comment is written before the codes.
+    """
     assert parseNoqaComment(noqa + codeText) == expected
 
 
@@ -292,6 +316,10 @@ def testParseNoqaComment_codeList(
 def testParseNoqaComment_charBetweenCodes(
         chars: str | list[str], expected: set[str]
 ) -> None:
+    """
+    Ensure only commas and whitespace separate two codes. A letter or digit
+    joins them into one unknown code, and any other character ends the list.
+    """
     actual = {c: parseNoqaComment(f'# noqa: DOC101{c}DOC103') for c in chars}
     assert actual == dict.fromkeys(chars, expected)
 
@@ -314,6 +342,7 @@ def testParseNoqaComment_charBetweenCodes(
 def testParseNoqaComment_charBeforeFirstCode(
         chars: str | list[str], expected: set[str]
 ) -> None:
+    """Ensure only whitespace may be between the colon and the first code."""
     actual = {c: parseNoqaComment(f'# noqa:{c}DOC101') for c in chars}
     assert actual == dict.fromkeys(chars, expected)
 
@@ -338,6 +367,9 @@ def testParseNoqaComment_charBeforeFirstCode(
 def testParseNoqaComment_charAfterLastCode(
         chars: str | list[str], expected: set[str]
 ) -> None:
+    """
+    Ensure any character except a digit may directly follow the last code.
+    """
     actual = {c: parseNoqaComment(f'# noqa: DOC101{c}') for c in chars}
     assert actual == dict.fromkeys(chars, expected)
 
@@ -360,6 +392,11 @@ def testParseNoqaComment_charAfterLastCode(
 def testNoqaCommentSuppressesOnlyItsOwnCode(
         template: str, suppressesCode: bool, code: str
 ) -> None:
+    """
+    Ensure a code in the list suppresses itself and no other code, and that it
+    suppresses nothing outside the list or inside a longer code, for every
+    violation code.
+    """
     suppressedCodes = parseNoqaComment('# noqa: ' + template.format(code=code))
     actual = {c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)}
     assert actual == ({code} if suppressesCode else set())
@@ -368,6 +405,10 @@ def testNoqaCommentSuppressesOnlyItsOwnCode(
 @pytest.mark.parametrize('category', ['0', '1', '2', '3', '4', '5', '6'])
 @pytest.mark.parametrize('suffix', ['', 'xx', 'XX'])
 def testNoqaCommentSuppressesWholeCategory(suffix: str, category: str) -> None:
+    """
+    Ensure ``DOC1``, ``DOC1xx``, and so on suppress all the codes of their
+    category and none of another category.
+    """
     suppressedCodes = parseNoqaComment(f'# noqa: DOC{category}{suffix}')
     actual = {c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)}
     expected = {c for c in ALL_CODES if c[len('DOC')] == category}

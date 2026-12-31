@@ -125,6 +125,10 @@ def testNativeModeCliDefinitionNoqa(style: str) -> None:
 def testNativeModeNoqaCodeBoundaries(
         location: str, funcName: str, expectedCodes: set[str]
 ) -> None:
+    """
+    Ensure native mode reports exactly the violations that each function in
+    ``code_boundaries.py`` says must be left, wherever the comment is.
+    """
     violations = _checkFile(
         filename=DATA_DIR / 'code_boundaries.py',
         style='google',
@@ -137,6 +141,11 @@ def testNativeModeNoqaCodeBoundaries(
 
 
 def testNativeModeNoqaMatchesFlake8(tmp_path: Path) -> None:
+    """
+    Ensure real flake8 reports the same violations as native mode for every
+    function in ``code_boundaries.py``, except where flake8 takes the comment
+    for a blanket suppression.
+    """
     result = runRealFlake8(
         tmp_path,
         sourcePath=DATA_DIR / 'code_boundaries.py',
