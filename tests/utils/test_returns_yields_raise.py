@@ -663,6 +663,10 @@ def testBareReturnAnnotations(
     Test that the generator and iterator detectors recognize the six names when
     they are written as bare names, with or without a subscript.
 
+    A bare name has nothing in front of it, such as ``Iterator`` in ``->
+    Iterator[int]``. This is what people write after ``from typing import
+    Iterator``.
+
     Each name must land in exactly one family: ``Generator`` and
     ``AsyncGenerator`` are generator annotations, and the four
     ``Iterator``/``Iterable`` names are iterator annotations. ``kind`` is the
@@ -699,9 +703,15 @@ def testQualifiedReturnAnnotations(
     Test that the generator and iterator detectors don't recognize the six
     names when they are written as qualified names.
 
-    The prefixes cover ``typing.``, ``collections.abc.``, and a module alias
-    (``t.``). getQualifiedGeneratorOrIteratorName() finds these names instead,
-    so that violations can ask for the bare name.
+    A qualified name has the module in front of it. For example, these are all
+    qualified names of ``Iterator``:
+
+    - ``typing.Iterator``, after ``import typing``
+    - ``collections.abc.Iterator``, after ``import collections.abc``
+    - ``t.Iterator``, after ``import typing as t``
+
+    getQualifiedGeneratorOrIteratorName() finds these names instead, so that
+    violations can tell the user to write the bare name (``Iterator``).
     """
     qualifiedName = prefix + name
     node = ast.parse(f'def func() -> {qualifiedName}{subscript}: ...').body[0]

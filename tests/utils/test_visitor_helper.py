@@ -2610,8 +2610,12 @@ def testShouldUseBareName(
         expected: bool,
 ) -> None:
     """
-    Test that a qualified name should only be a bare name if the function
-    yields, and if the bare name would be a correct annotation for it.
+    Test when the user should be told to replace a qualified name (such as
+    ``typing.Iterator``) with the bare name (``Iterator``).
+
+    That is only useful if the function yields, and if the bare name is a
+    correct annotation for it. For example, a function that yields and returns
+    a value needs ``Generator``, so ``Iterator`` is not correct.
     """
     node = ast.parse(f'def func() -> {qualifiedName}:\n    {body}').body[0]
     assert isinstance(node, ast.FunctionDef)
