@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+- Added
+  - When a return annotation is a qualified name such as `typing.Iterator[int]`
+    and the function yields (or has a "Yields" section), `DOC201`, `DOC203`,
+    `DOC403`, `DOC404`, and `DOC405` now end with a note that asks for the bare
+    name
+  - A docs section on the names that must be written as bare names
+- Changed
+  - This is a breaking change: Generator, Iterator, and Iterable return
+    annotations are only recognized as bare names, such as `Iterator[int]`.
+    Qualified names, such as `typing.Generator[...]`,
+    `collections.abc.Iterator[...]`, and `t.Iterable[...]`, are no longer
+    recognized. This undoes a part of 0.12.0 (#317), so that every name that
+    pydoclint treats specially follows the same rule. To fix the new
+    violations, import the name directly (such as
+    `from collections.abc import Iterator`)
+  - As a result, `np.random.Generator` is no longer treated like
+    `typing.Generator`, so a missing "Returns" section is reported (`DOC203`
+    next to `DOC201`)
 - Maintenance
   - Updated `actions/checkout` and `actions/setup-python` from v3 to v7 in the
     GitHub workflows, because v3 runs on Node 16, which is end-of-life (#318)

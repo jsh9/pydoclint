@@ -7,6 +7,7 @@ ______________________________________________________________________
 **Table of Contents**
 
 - [1. Cases that _pydoclint_ is not designed to handle](#1-cases-that-pydoclint-is-not-designed-to-handle)
+  - [1.1. Names with a special meaning must be written as bare names](#11-names-with-a-special-meaning-must-be-written-as-bare-names)
 - [2. Notes on writing type hints](#2-notes-on-writing-type-hints)
 - [3. How to integrate _pydoclint_ with different editors or IDEs](#3-how-to-integrate-pydoclint-with-different-editors-or-ides)
   - [3.1. Integrate _pydoclint_ with Neovim using null-ls](#31-integrate-pydoclint-with-neovim-using-null-ls)
@@ -89,13 +90,51 @@ def myFunc(arg1: hello[int], arg2: world[str]) -> None:
 The authors of _pydoclint_ feel that this is a sensible design choice to
 achieve and maintain _pydoclint_'s speed.
 
-Module aliases are a different case. When _pydoclint_ decides whether a
-function is a generator or an iterator, it only looks at the last name of the
-return annotation, so `typing.Iterator[...]`, `collections.abc.Iterator[...]`,
-and `t.Iterator[...]` (after `import typing as t`) are all recognized. Renamed
-types, such as `It[...]` after `from typing import Iterator as It`, are not.
-See
-[which return annotations count as generators or iterators](https://jsh9.github.io/pydoclint/notes_generator_vs_iterator.html#2-which-return-annotations-count-as-generators-or-iterators).
+### 1.1. Names with a special meaning must be written as bare names
+
+_pydoclint_ gives a special meaning to a few names. It only recognizes such a
+name when it is written exactly as the bare name. It doesn't recognize the name
+when it is reached through a module (`typing.Iterator`), through a module alias
+(`t.Iterator`, after `import typing as t`), or under another name (`It`, after
+`from typing import Iterator as It`). This rule has no exceptions, because
+_pydoclint_ never resolves imports to find out where a name comes from.
+
+The names with a special meaning are:
+
+- In return annotations:
+  - `Generator`, `AsyncGenerator`, `Iterator`, `Iterable`, `AsyncIterator`, and
+    `AsyncIterable`: the function is a generator or an iterator (see
+    [which return annotations count as generators or iterators](https://jsh9.github.io/pydoclint/notes_generator_vs_iterator.html#2-which-return-annotations-count-as-generators-or-iterators))
+  - `NoReturn`: the function doesn't need a "Returns" section
+  - `Tuple` and `tuple`: in the numpy style, the "Returns" section can list the
+    elements of the tuple one by one
+- In class attribute annotations: `ClassVar` (see
+  [`--only-attrs-with-ClassVar-are-treated-as-class-attrs`](https://jsh9.github.io/pydoclint/config_options.html#22---only-attrs-with-classvar-are-treated-as-class-attrs-shortform--oawcv-default-false))
+- As decorators: `@abstractmethod`, `@property`, `@staticmethod`, and
+  `@classmethod`
+
+For example, _pydoclint_ recognizes this return annotation:
+
+```python
+from collections.abc import Iterator
+
+
+def countTo(n: int) -> Iterator[int]: ...
+```
+
+but not this one:
+
+```python
+import collections.abc
+
+
+def countTo(n: int) -> collections.abc.Iterator[int]: ...
+```
+
+All other types and exceptions have no special meaning. _pydoclint_ only
+compares how they are written in the docstring with how they are written in the
+code, so they can be imported and written in any way, as long as the docstring
+and the code match.
 
 ## 2. Notes on writing type hints
 

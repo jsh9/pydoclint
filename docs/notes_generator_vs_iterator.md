@@ -54,32 +54,45 @@ return values/types.
 Some checks depend on whether the return annotation is a generator or an
 iterator: whether a "Returns" section is needed (`DOC201`), whether a "Yields"
 section is allowed (`DOC403`), and which type the "Yields" section should have
-(`DOC404`). _pydoclint_ decides this by the last name in the return annotation,
+(`DOC404`). _pydoclint_ decides this by the name of the return annotation,
 which has to be exactly `Generator`, `AsyncGenerator`, `Iterator`, `Iterable`,
-`AsyncIterator`, or `AsyncIterable`.
+`AsyncIterator`, or `AsyncIterable`, written as a bare name, with or without
+`[...]`. (This is the rule for
+[all names with a special meaning](https://jsh9.github.io/pydoclint/notes_for_users.html#11-names-with-a-special-meaning-must-be-written-as-bare-names).)
 
-These are all recognized, with or without `[...]`:
-
-- `Iterator[int]`, after `from typing import Iterator` or
-  `from collections.abc import Iterator`
-- `typing.Iterator[int]`, after `import typing`
-- `collections.abc.Iterator[int]`, after `import collections.abc`
-- `t.Iterator[int]`, after `import typing as t`
+So `Iterator[int]` and `Iterator` are recognized, after
+`from typing import Iterator` or `from collections.abc import Iterator`.
 
 These are not recognized:
 
+- Qualified names, such as `typing.Iterator[int]` (after `import typing`),
+  `collections.abc.Iterator[int]` (after `import collections.abc`), or
+  `t.Iterator[int]` (after `import typing as t`). Import the name directly and
+  write `Iterator[int]` instead.
+- Renamed imports, such as `It[int]` after `from typing import Iterator as It`
 - Unions and `Optional`, such as `Iterator[int] | None` or
   `Optional[Iterator[int]]`. A function with "yield" statements always returns
   a generator object and never `None`, so leave out the `None` part.
 - Other wrapped annotations, such as `Annotated[Iterator[int], ...]`
 - Quoted annotations (forward references), such as `"Iterator[int]"`
-- Renamed imports, such as `It[int]` after `from typing import Iterator as It`
-  (see
-  [cases that _pydoclint_ is not designed to handle](https://jsh9.github.io/pydoclint/notes_for_users.html#1-cases-that-pydoclint-is-not-designed-to-handle))
 - Names that only start with one of the six names, such as `IterableDataset`
 
-_pydoclint_ doesn't resolve imports, so it only looks at the name. A class from
-another library that happens to be named `Generator`, such as
-`numpy.random.Generator`, is treated like `typing.Generator`. A missing
-"Returns" section for such a function may then go unreported, especially in
-stub (`.pyi`) files.
+A return annotation that isn't recognized is treated like any other return
+type. For a function that yields, this means `DOC201` and `DOC203` (as if it
+needed a "Returns" section), and `DOC403` and `DOC404` (as if it couldn't have
+a "Yields" section), or `DOC405` if it also returns a value.
+
+When the return annotation is a qualified name that ends with one of the six
+names, and the function has "yield" statements or a "Yields" section, these
+violations end with a note like this one:
+
+> (Note: pydoclint only recognizes the bare name `Iterator`, not
+> `typing.Iterator`. If this is the `Iterator` from `typing` or
+> `collections.abc`, please import it directly and write `Iterator` instead.)
+
+The note says "if", because _pydoclint_ doesn't resolve imports. A class from
+another library that happens to have one of the six names, such as
+`numpy.random.Generator`, is treated like any other return type when it is
+written as `np.random.Generator` or `numpy.random.Generator`. When it is
+imported directly and written as `Generator`, it is treated like
+`typing.Generator`, and a missing "Returns" section may then go unreported.

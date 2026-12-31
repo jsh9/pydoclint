@@ -17,6 +17,18 @@ YieldAndYieldFromTypes = tuple[type[ast.Yield], type[ast.YieldFrom]]
 FuncOrAsyncFuncTypes = tuple[type[ast.FunctionDef], type[ast.AsyncFunctionDef]]
 FuncOrAsyncFunc = (ast.FunctionDef, ast.AsyncFunctionDef)
 
+# The return annotation names that make a function a generator or an iterator.
+# Like every name that pydoclint treats specially, they are only recognized
+# when written as bare names (`Iterator[int]`, not `typing.Iterator[int]`).
+GENERATOR_AND_ITERATOR_NAMES: frozenset[str] = frozenset({
+    'Generator',
+    'AsyncGenerator',
+    'Iterator',
+    'Iterable',
+    'AsyncIterator',
+    'AsyncIterable',
+})
+
 
 class GeneratorAnnotationKind(Enum):
     """Supported generator-like return annotation kinds."""
@@ -81,27 +93,47 @@ def hasIteratorOrIterableAsReturnAnnotation(node: FuncOrAsyncFuncDef) -> bool:
 
 def _getReturnAnnotationName(node: FuncOrAsyncFuncDef) -> str | None:
     """
-    Get the terminal name of a bare or subscripted return annotation.
+    Get the name of a return annotation that is a bare name, with or without a
+    subscript (such as ``Iterator`` or ``Iterator[int]``).
 
-    Qualified names are recognized syntactically without resolving imports.
-    Other expressions, including string forward references, are not unwrapped.
+    Every other annotation gives None: a qualified name (such as
+    ``typing.Iterator[int]``), a union, a string forward reference, and so on.
+    Imports are not resolved.
     """
     annotation = node.returns
     if isinstance(annotation, ast.Subscript):
         annotation = annotation.value
 
-    if isinstance(annotation, ast.Name):
-        return annotation.id
+    return annotation.id if isinstance(annotation, ast.Name) else None
 
-    if isinstance(annotation, ast.Attribute):
-        name = annotation.attr
-        while isinstance(annotation, ast.Attribute):
-            annotation = annotation.value
 
-        if isinstance(annotation, ast.Name):
-            return name
+def getQualifiedGeneratorOrIteratorName(
+        node: FuncOrAsyncFuncDef,
+) -> str | None:
+    """
+    Get the name in the return annotation if it is a qualified (dotted) name
+    whose last part is one of ``GENERATOR_AND_ITERATOR_NAMES``, such as
+    ``typing.Iterator`` in ``typing.Iterator[int]``. Otherwise, return None.
 
-    return None
+    Such an annotation is not recognized as a generator or an iterator. This
+    function only finds it, so that violations can ask for the bare name.
+    Imports are not resolved, so ``np.random.Generator`` is found too.
+    """
+    annotation = node.returns
+    if isinstance(annotation, ast.Subscript):
+        annotation = annotation.value
+
+    if not isinstance(annotation, ast.Attribute):
+        return None
+
+    if annotation.attr not in GENERATOR_AND_ITERATOR_NAMES:
+        return None
+
+    root: ast.expr = annotation
+    while isinstance(root, ast.Attribute):
+        root = root.value
+
+    return unparseName(annotation) if isinstance(root, ast.Name) else None
 
 
 def hasYieldStatements(node: FuncOrAsyncFuncDef) -> bool:

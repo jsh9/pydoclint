@@ -1,5 +1,5 @@
 """
-Expected text and output helpers shared by configuration tests.
+Expected text and output helpers shared by tests.
 
 The migration messages are written out independently of
 ``pydoclint.utils.config_option_removal_messages`` so that tests fail when the
@@ -39,6 +39,22 @@ SHOULD_DOCUMENT_PRIVATE_CLASS_ATTRIBUTES_ENABLED_MESSAGE = (
     ' `ignore-underscore-only-class-attributes = false`, and'
     ' `ignore-special-dunder-class-attributes = false` in TOML/Flake8 config.'
 )
+
+
+def bareNameNote(qualifiedName: str, bareName: str) -> str:
+    """
+    Return the note that asks for a bare name in the return annotation.
+
+    The text is written out independently of
+    ``pydoclint.utils.visitor_helper.generateBareNameNote()`` so that tests
+    fail when the user-facing guidance changes unexpectedly.
+    """
+    return (
+        f'(Note: pydoclint only recognizes the bare name `{bareName}`, not'
+        f' `{qualifiedName}`. If this is the `{bareName}` from `typing` or'
+        f' `collections.abc`, please import it directly and write'
+        f' `{bareName}` instead.)'
+    )
 
 
 def extractListedNames(text: str, marker: str) -> list[str]:

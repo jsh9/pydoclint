@@ -60,6 +60,7 @@ from pydoclint.utils.visitor_helper import (
     checkReturnTypesForViolations,
     checkYieldTypesForViolations,
     extractYieldTypeFromGeneratorOrIteratorAnnotation,
+    generateBareNameNote,
     getReturnAnnotationToDocument,
     getReturnTypeToDocument,
     removeDocstringDefaults,
@@ -725,9 +726,24 @@ class Visitor(ast.NodeVisitor):
         lineNum: int = node.lineno
         msgPrefix = generateFuncMsgPrefix(node, parent, appendColon=False)
 
-        v201 = Violation(code=201, line=lineNum, msgPrefix=msgPrefix)
+        # An empty string, unless the return annotation is a qualified name
+        # that isn't recognized as a generator or an iterator (such as
+        # `typing.Iterator[int]`): see `generateBareNameNote()`
+        bareNameNote: str = generateBareNameNote(node, doc)
+
+        v201 = Violation(
+            code=201,
+            line=lineNum,
+            msgPrefix=msgPrefix,
+            msgPostfix=bareNameNote,
+        )
         v202 = Violation(code=202, line=lineNum, msgPrefix=msgPrefix)
-        v203 = Violation(code=203, line=lineNum, msgPrefix=msgPrefix)
+        v203 = Violation(
+            code=203,
+            line=lineNum,
+            msgPrefix=msgPrefix,
+            msgPostfix=bareNameNote,
+        )
 
         hasReturnStmt: bool = hasReturnStatements(node)
         hasYieldStmt: bool = hasYieldStatements(node)
@@ -886,9 +902,23 @@ class Visitor(ast.NodeVisitor):
         lineNum: int = node.lineno
         msgPrefix = generateFuncMsgPrefix(node, parent, appendColon=False)
 
+        # DOC402 doesn't get the note: a function that yields needs a "Yields"
+        # section, however its return annotation is written
+        bareNameNote: str = generateBareNameNote(node, doc)
+
         v402 = Violation(code=402, line=lineNum, msgPrefix=msgPrefix)
-        v403 = Violation(code=403, line=lineNum, msgPrefix=msgPrefix)
-        v404 = Violation(code=404, line=lineNum, msgPrefix=msgPrefix)
+        v403 = Violation(
+            code=403,
+            line=lineNum,
+            msgPrefix=msgPrefix,
+            msgPostfix=bareNameNote,
+        )
+        v404 = Violation(
+            code=404,
+            line=lineNum,
+            msgPrefix=msgPrefix,
+            msgPostfix=bareNameNote,
+        )
 
         docstringHasYieldsSection: bool = doc.hasYieldsSection
 
@@ -1006,11 +1036,26 @@ class Visitor(ast.NodeVisitor):
         lineNum: int = node.lineno
         msgPrefix = generateFuncMsgPrefix(node, parent, appendColon=False)
 
-        v201 = Violation(code=201, line=lineNum, msgPrefix=msgPrefix)
+        # DOC203 and DOC404 are only reported here for annotations that are
+        # recognized, so they can't need the note. For DOC402, see
+        # `checkYields()`.
+        bareNameNote: str = generateBareNameNote(node, doc)
+
+        v201 = Violation(
+            code=201,
+            line=lineNum,
+            msgPrefix=msgPrefix,
+            msgPostfix=bareNameNote,
+        )
         v203 = Violation(code=203, line=lineNum, msgPrefix=msgPrefix)
         v402 = Violation(code=402, line=lineNum, msgPrefix=msgPrefix)
         v404 = Violation(code=404, line=lineNum, msgPrefix=msgPrefix)
-        v405 = Violation(code=405, line=lineNum, msgPrefix=msgPrefix)
+        v405 = Violation(
+            code=405,
+            line=lineNum,
+            msgPrefix=msgPrefix,
+            msgPostfix=bareNameNote,
+        )
 
         docstringHasReturnSection: bool = doc.hasReturnsSection
         docstringHasYieldsSection: bool = doc.hasYieldsSection

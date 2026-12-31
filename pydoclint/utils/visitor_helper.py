@@ -6,6 +6,8 @@ import ast
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
+    from pydoclint.utils.ast_types import FuncOrAsyncFuncDef
+    from pydoclint.utils.doc import Doc
     from pydoclint.utils.return_arg import ReturnArg
     from pydoclint.utils.yield_arg import YieldArg
 
@@ -25,7 +27,11 @@ from pydoclint.utils.generic import (
 )
 from pydoclint.utils.parse_docstring import parseDocstringInGivenStyle
 from pydoclint.utils.return_anno import ReturnAnnotation
-from pydoclint.utils.return_yield_raise import GeneratorAnnotationKind
+from pydoclint.utils.return_yield_raise import (
+    GeneratorAnnotationKind,
+    getQualifiedGeneratorOrIteratorName,
+    hasYieldStatements,
+)
 from pydoclint.utils.special_methods import checkIsPropertyMethod
 from pydoclint.utils.unparser_custom import unparseName
 from pydoclint.utils.violation import Violation
@@ -1154,6 +1160,46 @@ def extractYieldTypeFromGeneratorOrIteratorAnnotation(
         yieldType = stripQuotes(returnAnnoText)
 
     return yieldType
+
+
+def generateBareNameNote(node: FuncOrAsyncFuncDef, doc: Doc) -> str:
+    """
+    Generate the note that asks for a bare name in the return annotation.
+
+    The note is for violations that depend on whether the return annotation is
+    a generator or an iterator. It applies when the annotation is a qualified
+    name (such as ``typing.Iterator[int]``) that would be recognized if it were
+    a bare name (``Iterator[int]``).
+
+    Parameters
+    ----------
+    node : FuncOrAsyncFuncDef
+        The function node.
+    doc : Doc
+        The parsed docstring of the function.
+
+    Returns
+    -------
+    str
+        The note, or an empty string if it doesn't apply. It only applies to
+        functions that have "yield" statements or a "Yields" section, so that a
+        function that returns an object of another type that ends with one of
+        the names (such as ``np.random.Generator``) doesn't get it.
+    """
+    qualifiedName: str | None = getQualifiedGeneratorOrIteratorName(node)
+    if qualifiedName is None:
+        return ''
+
+    if not (doc.hasYieldsSection or hasYieldStatements(node)):
+        return ''
+
+    bareName: str = qualifiedName.rsplit('.', maxsplit=1)[-1]
+    return (
+        f'(Note: pydoclint only recognizes the bare name `{bareName}`, not'
+        f' `{qualifiedName}`. If this is the `{bareName}` from `typing` or'
+        f' `collections.abc`, please import it directly and write'
+        f' `{bareName}` instead.)'
+    )
 
 
 def getReturnTypeToDocument(

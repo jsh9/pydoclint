@@ -4,12 +4,10 @@ from textwrap import dedent
 import pytest
 
 from pydoclint.utils.arg import Arg, ArgList
+from pydoclint.utils.doc import Doc
+from pydoclint.utils.generic import getDocstring
 from pydoclint.utils.return_anno import ReturnAnnotation
-from pydoclint.utils.return_yield_raise import (
-    GeneratorAnnotationKind,
-    getGeneratorAnnotationKind,
-    hasIteratorOrIterableAsReturnAnnotation,
-)
+from pydoclint.utils.return_yield_raise import GeneratorAnnotationKind
 from pydoclint.utils.unparser_custom import unparseName
 from pydoclint.utils.violation import VIOLATION_CODES, Violation
 from pydoclint.utils.visitor_helper import (
@@ -23,6 +21,7 @@ from pydoclint.utils.visitor_helper import (
     checkNameOrderAndTypeHintsOfDocArgsAgainstCodeArgs,
     extractClassAttributesFromNode,
     extractYieldTypeFromGeneratorOrIteratorAnnotation,
+    generateBareNameNote,
     getDocumentedAndCodeClassArgLists,
     getReturnAnnotationToDocument,
     getReturnTypeToDocument,
@@ -31,6 +30,7 @@ from pydoclint.utils.visitor_helper import (
     shouldSkipCheckingPrivateFunction,
     updateDocumentedArgListWithInlineDocstrings,
 )
+from tests.helpers import bareNameNote
 
 
 @pytest.mark.parametrize(
@@ -2563,85 +2563,87 @@ def testShouldIgnoreArgumentName(
     assert shouldIgnoreArgumentName(name=name, **options) is expected
 
 
-@pytest.mark.parametrize('prefix', ['typing.', 'collections.abc.', 't.'])
 @pytest.mark.parametrize(
-    ('annotation', 'kind', 'isIterator', 'yieldType', 'returnType'),
+    ('annotation', 'hasYieldsSection', 'body', 'namesInNote'),
     [
+        # A qualified name, in a function that yields or documents yielded
+        # values (a placeholder body may belong to a stub or an abstract
+        # method)
         (
-            'Generator[int]',
-            GeneratorAnnotationKind.GENERATOR,
-            False,
-            'int',
-            'None',
+            'typing.Iterator[int]',
+            True,
+            'yield 1',
+            ('typing.Iterator', 'Iterator'),
         ),
         (
-            'Generator[int, str]',
-            GeneratorAnnotationKind.GENERATOR,
+            'typing.Iterator[int]',
             False,
-            'int',
-            'None',
+            'yield 1',
+            ('typing.Iterator', 'Iterator'),
         ),
+        ('typing.Iterator[int]', True, '...', ('typing.Iterator', 'Iterator')),
         (
-            'Generator[int, None, str]',
-            GeneratorAnnotationKind.GENERATOR,
-            False,
-            'int',
-            'str',
+            'collections.abc.Generator[int, None, str]',
+            True,
+            'yield 1\n    return "done"',
+            ('collections.abc.Generator', 'Generator'),
         ),
+        ('t.AsyncIterable', True, '...', ('t.AsyncIterable', 'AsyncIterable')),
+        # Imports are not resolved, so the note doesn't say where the
+        # name comes from
         (
-            'AsyncGenerator[int]',
-            GeneratorAnnotationKind.ASYNC_GENERATOR,
+            'np.random.Generator',
             False,
-            'int',
-            'None',
+            'yield 1',
+            ('np.random.Generator', 'Generator'),
         ),
+        # A qualified name, but nothing suggests that the function yields
+        ('typing.Iterator[int]', False, 'return iter([1])', None),
+        ('typing.Iterator[int]', False, '...', None),
+        ('np.random.Generator', False, 'return np.random.default_rng()', None),
         (
-            'AsyncGenerator[int, str]',
-            GeneratorAnnotationKind.ASYNC_GENERATOR,
+            'typing.Iterator[int]',
             False,
-            'int',
-            'None',
+            'def inner():\n        yield 1\n\n    return inner()',
+            None,
         ),
-        ('Iterator[dict[str, int]]', None, True, 'dict[str, int]', None),
-        ('AsyncIterable[None]', None, True, 'None', None),
+        # Not a qualified generator or iterator name
+        ('Iterator[int]', True, 'yield 1', None),
+        ('It[int]', True, 'yield 1', None),
+        ('typing.Iterator[int] | None', True, 'yield 1', None),
+        ('typing.IterableDataset[int]', True, 'yield 1', None),
+        ('"typing.Iterator[int]"', True, 'yield 1', None),
+        ('int', True, 'yield 1', None),
     ],
 )
-def testExtractQualifiedAnnotationTypes(
-        prefix: str,
+def testGenerateBareNameNote(
         annotation: str,
-        kind: GeneratorAnnotationKind | None,
-        isIterator: bool,
-        yieldType: str,
-        returnType: str | None,
+        hasYieldsSection: bool,
+        body: str,
+        namesInNote: tuple[str, str] | None,
 ) -> None:
     """
-    Test that yield and return types are extracted correctly from qualified
-    generator and iterator annotations.
+    Test when generateBareNameNote() gives the note that asks for a bare name
+    in the return annotation, and which names the note has.
 
-    Each annotation is tried with ``typing.``, ``collections.abc.``, and a
-    ``t.`` module alias. The yield type is the first subscript argument. For
-    ``Generator``, the return type to document is the third argument, or
-    ``None`` when it is omitted. ``AsyncGenerator`` has no return-type
-    argument, so its return type is always ``None``. ``Iterator`` and
-    ``Iterable`` have no return-type argument either, so the whole annotation
-    is the type to document. The visitor passes the detectors' results to these
-    helpers, so the test first checks that the detectors report ``kind`` and
-    ``isIterator`` for the annotation.
+    ``namesInNote`` is the qualified name and the bare name in the expected
+    note, or None if no note is expected. The note needs a return annotation
+    that is a qualified generator or iterator name, in a function that has
+    "yield" statements of its own or a "Yields" section.
     """
-    qualifiedAnnotation = prefix + annotation
-    node = ast.parse(f'def func() -> {qualifiedAnnotation}: ...').body[0]
-    assert isinstance(node, ast.FunctionDef)
-    assert getGeneratorAnnotationKind(node) is kind
-    assert hasIteratorOrIterableAsReturnAnnotation(node) == isIterator
-    assert (
-        extractYieldTypeFromGeneratorOrIteratorAnnotation(
-            returnAnnoText=qualifiedAnnotation,
-            generatorAnnotationKind=kind,
-            hasIteratorOrIterableAsReturnAnnotation=isIterator,
-        )
-        == yieldType
+    yieldsSection = (
+        '\n\n    Yields:\n        int: A number.\n    '
+        if hasYieldsSection
+        else ''
     )
-    assert getReturnTypeToDocument(
-        returnAnnotation=ReturnAnnotation(qualifiedAnnotation),
-        generatorAnnotationKind=kind,
-    ) == (qualifiedAnnotation if isIterator else returnType)
+    src = (
+        f'def func() -> {annotation}:\n'
+        f'    """Do something.{yieldsSection}"""\n'
+        f'    {body}\n'
+    )
+    node = ast.parse(src).body[0]
+    assert isinstance(node, ast.FunctionDef)
+    doc = Doc(getDocstring(node), style='google')
+    assert doc.hasYieldsSection == hasYieldsSection  # sanity check
+    expected = '' if namesInNote is None else bareNameNote(*namesInNote)
+    assert generateBareNameNote(node, doc) == expected
