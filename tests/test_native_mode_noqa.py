@@ -126,8 +126,12 @@ def testNativeModeNoqaCodeBoundaries(
         location: str, funcName: str, expectedCodes: set[str]
 ) -> None:
     """
-    Ensure native mode reports exactly the violations that each function in
-    ``code_boundaries.py`` says must be left, wherever the comment is.
+    Ensure native mode reports exactly the violations that the docstring of
+    each function in ``code_boundaries.py`` says it must report, with both
+    values of ``--native-mode-noqa-location``.
+
+    For example, ``exactCode`` has the comment ``# noqa: DOC101``, so only
+    DOC103 must be reported.
     """
     violations = _checkFile(
         filename=DATA_DIR / 'code_boundaries.py',
