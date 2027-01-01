@@ -53,6 +53,9 @@ so an explanation must come after the last code:
 | `# noqa: DOC1xx, DOC201`                 | Every `DOC1xx` code, but not `DOC201` |
 | `# noqa: documented in X, DOC101`        | Nothing                               |
 
+If a comment has more than one `# noqa`, only the first one is read, as in
+_flake8_. So put all the codes in one list, such as `# noqa: E501, DOC101`.
+
 A comment without a list of codes right after the colon, such as the last one
 in the table or a bare `# noqa`, suppresses nothing. This is different from
 _flake8_, where such a comment suppresses every violation on its line.

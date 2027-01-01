@@ -192,6 +192,7 @@ def testDocCodePattern_charAfterCode(code: str, char: str) -> None:
         ('DOC101, 103', 'DOC101, '),
         ('DOC101, DOC, DOC103', 'DOC101, '),
         ('DOC101 # noqa: DOC103', 'DOC101 '),
+        ('F401, DOC101 and DOC103', 'F401, DOC101 '),
     ],
 )
 def testNoqaCodeListPattern(text: str, expected: str) -> None:
@@ -268,7 +269,23 @@ def testNoqaCodeListPattern_noCodeAtStart(text: str) -> None:
             set(),
         ),
         (
+            '# noqa: F401, DOC101',
+            {'DOC101'},
+        ),
+        (
             '# noqa DOC101',
+            set(),
+        ),
+        (
+            '# noqa= DOC101',
+            set(),
+        ),
+        (
+            '# noqa\uff1a DOC101',  # fullwidth colon
+            set(),
+        ),
+        (
+            '# DOC101',
             set(),
         ),
         (
@@ -309,8 +326,14 @@ def testParseNoqaComment(comment: str, expected: set[str]) -> None:
         ('# see the noqa docs  # noqa: DOC101', {'DOC101'}),
         ('# reason noqa: DOC103  # NOQA: DOC101', {'DOC101'}),
         ('#noqa: E501  # noqa: DOC101', {'DOC101'}),
+        ('# noqas are listed  # noqa: DOC101', {'DOC101'}),
+        # This is also true if it has no DOC codes, but another one has some
+        ('#noqa: DOC103  # noqa: E501', set()),
+        ('# reason noqa: DOC103  # noqa', set()),
         # If "# " comes before none of them, the first one is read
         ('#noqa: DOC101  #noqa: DOC103', {'DOC101'}),
+        ('#noqa: DOC101  #  noqa: DOC103', {'DOC101'}),
+        ('#noqa: DOC101  #\tnoqa: DOC103', {'DOC101'}),
         ('# see the noqa docs, noqa: DOC101', set()),
     ],
 )
@@ -318,10 +341,12 @@ def testParseNoqaComment_whichNoqa(comment: str, expected: set[str]) -> None:
     """
     Ensure the codes are read from the right ``noqa`` of a comment.
 
-    - The first "# noqa", written exactly like this, comes first, as in flake8.
-      So "# see the noqa docs  # noqa: DOC101" has the code DOC101.
-    - Without one, the first other word "noqa" is read. So "#noqa: DOC101" has
-      the code DOC101 too.
+    - If the comment has the exact text "# noqa" (in any letter case), the
+      first one is read, as in flake8, even if another "noqa" comes before it.
+      So "# see the noqa docs  # noqa: DOC101" has the code DOC101, and
+      "# noqa: E501  # noqa: DOC101" has none.
+    - Otherwise, the first word "noqa" is read. So "#noqa: DOC101" has the code
+      DOC101 too.
     """
     assert parseNoqaComment(comment) == expected
 
@@ -398,7 +423,8 @@ def testParseNoqaComment_whichNoqa(comment: str, expected: set[str]) -> None:
     ],
 )
 @pytest.mark.parametrize(
-    'noqa', ['# noqa: ', '# noqa:', '# noqa:  \t', '# reason NOQA : ']
+    'noqa',
+    ['# noqa: ', '# noqa:', '# noqa:  \t', '# noqa\t: ', '# reason NOQA : '],
 )
 def testParseNoqaComment_codeList(
         noqa: str, codeText: str, expected: set[str]

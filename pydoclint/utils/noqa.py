@@ -44,9 +44,13 @@ def parseNoqaComment(comment: str) -> set[str]:
       everything.
     - Codes may be lowercase.
     - Any whitespace is allowed before and after the colon.
-    - flake8 only reads the first ``# noqa``, written exactly like this. If a
-      comment has none, native mode reads the first other word ``noqa``, as in
-      ``#noqa: DOC101`` and ``# reason noqa: DOC101``.
+    - Native mode reads the first ``# noqa`` (in any letter case), as flake8
+      does. If a comment has none, native mode reads the first other word
+      ``noqa``, as in ``#noqa: DOC101`` and ``# reason noqa: DOC101``. flake8
+      reads nothing from such comments.
+    - ``noqa`` must be a whole word. flake8 takes ``# noqas`` and
+      ``# noqa_reason`` for a bare ``# noqa``. Native mode skips them and reads
+      a later ``noqa``, if there is one.
 
     Parameters
     ----------

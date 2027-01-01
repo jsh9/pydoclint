@@ -177,6 +177,26 @@ def letterBeforeCode(arg1: int, arg2: int) -> None:  # noqa: XDOC101, DOC103
     pass
 
 
+def secondNoqa(arg1: int, arg2: int) -> None:  # noqa: E501  # noqa: DOC101
+    """Report DOC101 and DOC103, because only the first "# noqa" is read.
+
+    Args:
+        arg1 (int): Documented argument.
+
+    """  # noqa: E501  # noqa: DOC101
+    pass
+
+
+def noqaInTextBefore(arg1: int, arg2: int) -> None:  # see the noqa docs  # noqa: DOC101
+    """Report only DOC103, because "# noqa" is read, not the word before it.
+
+    Args:
+        arg1 (int): Documented argument.
+
+    """  # see the noqa docs  # noqa: DOC101
+    pass
+
+
 def reasonBeforeCodes(arg1: int, arg2: int) -> None:  # noqa: reason DOC101, DOC103
     """Report DOC101 and DOC103, because no code follows the colon.
 

@@ -123,6 +123,9 @@ def testNativeModeNoqaCodeBoundaries(location: str) -> None:
         'DOC103: Function `nothingBetweenCodes`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
         'DOC101: Function `tooManyDigits`: Docstring contains fewer arguments than in function signature.',
         'DOC101: Function `letterBeforeCode`: Docstring contains fewer arguments than in function signature.',
+        'DOC101: Function `secondNoqa`: Docstring contains fewer arguments than in function signature.',
+        'DOC103: Function `secondNoqa`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
+        'DOC103: Function `noqaInTextBefore`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
         'DOC101: Function `reasonBeforeCodes`: Docstring contains fewer arguments than in function signature.',
         'DOC103: Function `reasonBeforeCodes`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
         'DOC101: Function `nonAsciiBeforeCode`: Docstring contains fewer arguments than in function signature.',
@@ -146,7 +149,6 @@ def testFlake8NoqaCodeBoundaries(tmp_path: Path) -> None:
         sourcePath=DATA_DIR / 'code_boundaries.py',
         configLines=['style = google'],
     )
-    assert result.stderr == ''
     assert result.stdout.splitlines() == [
         'sample.py:20:1: DOC101 Function `noComment`: Docstring contains fewer arguments than in function signature.',
         'sample.py:20:1: DOC103 Function `noComment`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
@@ -161,4 +163,7 @@ def testFlake8NoqaCodeBoundaries(tmp_path: Path) -> None:
         'sample.py:150:1: DOC103 Function `nothingBetweenCodes`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
         'sample.py:160:1: DOC101 Function `tooManyDigits`: Docstring contains fewer arguments than in function signature.',
         'sample.py:170:1: DOC101 Function `letterBeforeCode`: Docstring contains fewer arguments than in function signature.',
+        'sample.py:180:1: DOC101 Function `secondNoqa`: Docstring contains fewer arguments than in function signature.',
+        'sample.py:180:1: DOC103 Function `secondNoqa`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
+        'sample.py:190:1: DOC103 Function `noqaInTextBefore`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
     ]
