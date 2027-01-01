@@ -6,13 +6,21 @@
 # The other kind is an "unqualified" (bare) annotation: the name is imported
 # directly, as in `from typing import Generator`, and used as `Generator[...]`.
 #
-# pydoclint recognizes both kinds by looking only at the last name, without
-# resolving imports. A renamed name, as in `from typing import Iterator as It`,
-# is not recognized, because its last name is `It`.
+# pydoclint only recognizes bare names as generators or iterators, and it
+# doesn't resolve imports. So the qualified annotations here are treated as
+# ordinary return types, and the generators get violations, even though their
+# docstrings would be correct with bare annotations. Those violations end
+# with a note that asks for the bare name.
+#
+# `randomGenerator` returns a `np.random.Generator`, which is not a generator
+# in the Python sense. Its missing "Returns" section is reported without the
+# note, because the function neither yields nor documents yielded values.
 
 import collections.abc
 import typing
 import typing as t
+
+import numpy as np
 
 
 def yieldAndReturn() -> collections.abc.Generator[int, None, str]:
@@ -73,9 +81,14 @@ def iterator() -> collections.abc.Iterator[int]:
     yield 1
 
 
-def noneIterable() -> t.Iterable[None]:
+def randomGenerator(seed: int) -> np.random.Generator:
     """Exercise qualified annotations.
 
-    Check how the annotation controls yield and return documentation.
+    This returns a random number generator. It doesn't yield anything.
+
+    Parameters
+    ----------
+    seed : int
+        The seed.
     """
-    yield None
+    return np.random.default_rng(seed)

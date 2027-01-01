@@ -14,9 +14,31 @@
     `# noqa: DOC101;DOC103` only suppress `DOC101`, and `# noqa: see DOC101`
     and `# noqa: DOC101DOC103` suppress nothing. If a comment has more than one
     `noqa`, the first `# noqa` counts (#360)
+
+## [0.13.0] - 2027-01-01
+
+- Added
+  - If a function yields and its return annotation is a qualified name such as
+    `typing.Iterator[int]`, the violations that the bare name (`Iterator[int]`)
+    would fix now end with a note that asks for it
+  - A docs section on the names that must be written as bare names
+- Changed
+  - This is a breaking change: Generator, Iterator, and Iterable return
+    annotations are only recognized as bare names, such as `Iterator[int]`.
+    Qualified names, such as `typing.Generator[...]`,
+    `collections.abc.Iterator[...]`, and `t.Iterable[...]`, are no longer
+    recognized. This undoes a part of 0.12.0 (#317), so that these names follow
+    the same rule as `NoReturn`, `Tuple`, `ClassVar`, and `@abstractmethod`. To
+    fix the new violations, import the name directly (such as
+    `from collections.abc import Iterator`) (#362)
+  - As a result, `np.random.Generator` is no longer treated like
+    `typing.Generator`: without a "Returns" section, `DOC201` and `DOC203` are
+    reported, as for any other return type
 - Maintenance
   - Updated `actions/checkout` and `actions/setup-python` from v3 to v7 in the
     GitHub workflows, because v3 runs on Node 16, which is end-of-life (#318)
+- Full diff
+  - https://github.com/jsh9/pydoclint/compare/0.12.1...0.13.0
 
 ## [0.12.1] - 2026-12-24
 

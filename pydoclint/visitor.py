@@ -33,6 +33,7 @@ from pydoclint.utils.parse_docstring import (
 from pydoclint.utils.return_anno import ReturnAnnotation
 from pydoclint.utils.return_yield_raise import (
     getGeneratorAnnotationKind,
+    getQualifiedGeneratorOrIteratorName,
     getRaisedExceptions,
     hasAssertStatements,
     hasBareReturnStatements,
@@ -44,6 +45,7 @@ from pydoclint.utils.return_yield_raise import (
     hasYieldStatements,
     isReturnAnnotationNone,
     isReturnAnnotationNoReturn,
+    replaceReturnAnnotationName,
 )
 from pydoclint.utils.special_methods import (
     checkIsAbstractMethod,
@@ -53,6 +55,7 @@ from pydoclint.utils.unparser_custom import unparseName
 from pydoclint.utils.violation import Violation
 from pydoclint.utils.visitor_helper import (
     addMismatchedRaisesExceptionViolation,
+    addNoteToViolations,
     addStarsToDocstringArgsWhenApplicable,
     checkClassAttributesAgainstClassDocstring,
     checkDocArgsLengthAgainstCodeArgs,
@@ -60,11 +63,14 @@ from pydoclint.utils.visitor_helper import (
     checkReturnTypesForViolations,
     checkYieldTypesForViolations,
     extractYieldTypeFromGeneratorOrIteratorAnnotation,
+    generateBareNameNote,
+    getBareName,
     getReturnAnnotationToDocument,
     getReturnTypeToDocument,
     removeDocstringDefaults,
     shouldIgnoreArgumentName,
     shouldSkipCheckingPrivateFunction,
+    shouldUseBareName,
 )
 
 
@@ -329,27 +335,19 @@ class Visitor(ast.NodeVisitor):
                         returnViolations = []
                         yieldViolations = []
                         raiseViolations = []
-                    elif hasYieldStatements(node) and hasReturnStatements(
-                        node
-                    ):
-                        returnViolations = self.checkReturnAndYield(
-                            node, parent_, doc
-                        )
-                        # It doesn't matter what violations fall into which
-                        # list, so we put everything in `returnViolations`
-                        # and then keep `yieldViolations` empty.
-                        yieldViolations = []
-                        if not self.skipCheckingRaises:
-                            raiseViolations = self.checkRaises(
-                                node, parent_, doc
-                            )
-                        else:
-                            raiseViolations = []
                     else:
-                        returnViolations = self.checkReturns(
-                            node, parent_, doc
+                        returnViolations, yieldViolations = (
+                            self.checkReturnsAndYields(node, parent_, doc)
                         )
-                        yieldViolations = self.checkYields(node, parent_, doc)
+                        returnViolations, yieldViolations = (
+                            self.addBareNameNotes(
+                                node,
+                                parent_,
+                                doc,
+                                returnViolations=returnViolations,
+                                yieldViolations=yieldViolations,
+                            )
+                        )
                         if not self.skipCheckingRaises:
                             raiseViolations = self.checkRaises(
                                 node, parent_, doc
@@ -714,6 +712,69 @@ class Visitor(ast.NodeVisitor):
         )
 
         return violations
+
+    def checkReturnsAndYields(
+            self,
+            node: FuncOrAsyncFuncDef,
+            parent: ast.AST,
+            doc: Doc,
+    ) -> tuple[list[Violation], list[Violation]]:
+        """Get the return violations and the yield violations"""
+        if hasYieldStatements(node) and hasReturnStatements(node):
+            # It doesn't matter what violations fall into which list, so we
+            # put everything in the first list
+            return self.checkReturnAndYield(node, parent, doc), []
+
+        return (
+            self.checkReturns(node, parent, doc),
+            self.checkYields(node, parent, doc),
+        )
+
+    def addBareNameNotes(
+            self,
+            node: FuncOrAsyncFuncDef,
+            parent: ast.AST,
+            doc: Doc,
+            *,
+            returnViolations: list[Violation],
+            yieldViolations: list[Violation],
+    ) -> tuple[list[Violation], list[Violation]]:
+        """
+        Add a note to the violations that would go away if the return
+        annotation were a bare name (``Iterator[int]``) instead of a qualified
+        name (``typing.Iterator[int]``).
+
+        To find them, check the function again as if it had the bare name.
+        """
+        qualifiedName: str | None = getQualifiedGeneratorOrIteratorName(node)
+        if qualifiedName is None or not shouldUseBareName(
+            node,
+            qualifiedName=qualifiedName,
+            hasYieldsSection=doc.hasYieldsSection,
+            hasPlaceholderBody=self.hasPlaceholderBody,
+        ):
+            return returnViolations, yieldViolations
+
+        remainingReturnViolations, remainingYieldViolations = (
+            self.checkReturnsAndYields(
+                replaceReturnAnnotationName(node, getBareName(qualifiedName)),
+                parent,
+                doc,
+            )
+        )
+        note: str = generateBareNameNote(qualifiedName)
+        return (
+            addNoteToViolations(
+                returnViolations,
+                note=note,
+                remainingViolations=remainingReturnViolations,
+            ),
+            addNoteToViolations(
+                yieldViolations,
+                note=note,
+                remainingViolations=remainingYieldViolations,
+            ),
+        )
 
     def checkReturns(
             self,

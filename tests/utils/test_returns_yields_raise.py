@@ -8,6 +8,7 @@ from pydoclint.utils.return_yield_raise import (
     GeneratorAnnotationKind,
     _getReturnAnnotationName,
     getGeneratorAnnotationKind,
+    getQualifiedGeneratorOrIteratorName,
     getRaisedExceptions,
     hasBareReturnStatements,
     hasGeneratorAsReturnAnnotation,
@@ -15,7 +16,9 @@ from pydoclint.utils.return_yield_raise import (
     hasRaiseStatements,
     hasReturnAnnotation,
     hasReturnStatements,
+    hasReturnStatementsWithValue,
     hasYieldStatements,
+    replaceReturnAnnotationName,
 )
 
 src1 = """
@@ -156,6 +159,31 @@ def testHasBareReturnStatements(src: str, expected: bool) -> None:
     assert hasBareReturnStatements(tree.body[0]) == expected
 
 
+@pytest.mark.parametrize(
+    ('body', 'expected'),
+    [
+        ('return 1', True),
+        ('return None', True),
+        ('return', False),
+        ('pass', False),
+        ('if x:\n        return 1', True),
+        # Only one of the "return" statements has a value
+        ('if x:\n        return\n\n    return 1', True),
+        # What a nested function returns doesn't count
+        ('def inner():\n        return 1\n\n    inner()', False),
+        ('def inner():\n        return 1\n\n    return', False),
+    ],
+)
+def testHasReturnStatementsWithValue(body: str, expected: bool) -> None:
+    """
+    Test that a function has a "return" statement with a value if there is
+    something behind any "return" of its own, even if it is ``None``.
+    """
+    node = ast.parse(f'def func():\n    {body}').body[0]
+    assert isinstance(node, ast.FunctionDef)
+    assert hasReturnStatementsWithValue(node) is expected
+
+
 def testHasReturnStatements_inClass() -> None:
     tree = ast.parse(src7)
     assert len(tree.body) == 1  # sanity check
@@ -268,13 +296,23 @@ def testHasReturnStatements_nestedFunction() -> None:
             'def func() -> AsyncGenerator[int, str, bool]:\n  pass',
             GeneratorAnnotationKind.ASYNC_GENERATOR,
         ),
+        ('def func() -> int:\n  pass', None),
+        ('def func() -> Iterator[int]:\n  pass', None),
+        # Only bare generator annotations are recognized by design.
+        ('def func() -> typing.Generator[int]:\n  pass', None),
+        ('def func() -> typing.AsyncGenerator[int]:\n  pass', None),
     ],
 )
 def testGetGeneratorAnnotationKind(
         src: str,
         expected: GeneratorAnnotationKind | None,
 ) -> None:
-    """Verify generator annotation detection returns one explicit kind."""
+    """
+    Test that getGeneratorAnnotationKind() gives GENERATOR for ``Generator``
+    and ASYNC_GENERATOR for ``AsyncGenerator``, with or without a subscript.
+    For other return annotations, including qualified names such as
+    ``typing.Generator``, and for functions without one, it gives None.
+    """
     tree = ast.parse(src)
     assert len(tree.body) == 1  # sanity check
     assert isinstance(tree.body[0], (ast.FunctionDef, ast.AsyncFunctionDef))
@@ -636,7 +674,6 @@ def testWhichRaiseStatements() -> None:
     assert result == expected
 
 
-@pytest.mark.parametrize('prefix', ['', 'typing.', 'collections.abc.', 't.'])
 @pytest.mark.parametrize('subscript', ['', '[int]'])
 @pytest.mark.parametrize(
     ('name', 'kind', 'isIterator'),
@@ -649,35 +686,87 @@ def testWhichRaiseStatements() -> None:
         ('AsyncIterable', None, True),
     ],
 )
-def testQualifiedReturnAnnotations(
-        prefix: str,
+def testBareReturnAnnotations(
         subscript: str,
         name: str,
         kind: GeneratorAnnotationKind | None,
         isIterator: bool,
 ) -> None:
     """
-    Test that the generator and iterator detectors recognize all six names,
-    bare or qualified, with or without a subscript.
+    Test that the generator and iterator detectors recognize the six names when
+    they are written as bare names, with or without a subscript.
 
-    The prefixes cover a bare name, ``typing.``, ``collections.abc.``, and a
-    module alias (``t.``). Each name must land in exactly one family:
-    ``Generator`` and ``AsyncGenerator`` are generator annotations, and the
-    four ``Iterator``/``Iterable`` names are iterator annotations. ``kind`` is
-    the expected result of getGeneratorAnnotationKind(), and ``isIterator`` is
-    the expected result of hasIteratorOrIterableAsReturnAnnotation().
+    A bare name has no module in front of it. For example, it is ``Iterator``
+    after ``from typing import Iterator``, and not ``typing.Iterator``. So
+    getQualifiedGeneratorOrIteratorName() doesn't find it.
+
+    Each name must land in exactly one family: ``Generator`` and
+    ``AsyncGenerator`` are generator annotations, and the four
+    ``Iterator``/``Iterable`` names are iterator annotations. ``kind`` is the
+    expected result of getGeneratorAnnotationKind(), and ``isIterator`` is the
+    expected result of hasIteratorOrIterableAsReturnAnnotation().
     """
-    node = ast.parse(f'def func() -> {prefix}{name}{subscript}: ...').body[0]
+    node = ast.parse(f'def func() -> {name}{subscript}: ...').body[0]
     assert isinstance(node, ast.FunctionDef)
     assert getGeneratorAnnotationKind(node) is kind
     assert hasGeneratorAsReturnAnnotation(node) == (kind is not None)
     assert hasIteratorOrIterableAsReturnAnnotation(node) == isIterator
+    assert getQualifiedGeneratorOrIteratorName(node) is None
+
+
+@pytest.mark.parametrize('subscript', ['', '[int]'])
+@pytest.mark.parametrize(
+    'qualifiedName',
+    [
+        'typing.Generator',
+        'typing.AsyncGenerator',
+        'typing.Iterator',
+        'typing.Iterable',
+        'typing.AsyncIterator',
+        'typing.AsyncIterable',
+        'collections.abc.Generator',
+        'collections.abc.AsyncGenerator',
+        'collections.abc.Iterator',
+        'collections.abc.Iterable',
+        'collections.abc.AsyncIterator',
+        'collections.abc.AsyncIterable',
+        't.Generator',
+        't.AsyncGenerator',
+        't.Iterator',
+        't.Iterable',
+        't.AsyncIterator',
+        't.AsyncIterable',
+    ],
+)
+def testQualifiedReturnAnnotations(
+        subscript: str,
+        qualifiedName: str,
+) -> None:
+    """
+    Test that the generator and iterator detectors don't recognize the six
+    names when they are written as qualified names.
+
+    A qualified name has the module in front of it. For example, these are all
+    qualified names of ``Iterator``:
+
+    - ``typing.Iterator``, after ``import typing``
+    - ``collections.abc.Iterator``, after ``import collections.abc``
+    - ``t.Iterator``, after ``import typing as t``
+
+    getQualifiedGeneratorOrIteratorName() finds these names instead, so that
+    violations can tell the user to write the bare name (``Iterator``).
+    """
+    node = ast.parse(f'def func() -> {qualifiedName}{subscript}: ...').body[0]
+    assert isinstance(node, ast.FunctionDef)
+    assert getGeneratorAnnotationKind(node) is None
+    assert not hasGeneratorAsReturnAnnotation(node)
+    assert not hasIteratorOrIterableAsReturnAnnotation(node)
+    assert getQualifiedGeneratorOrIteratorName(node) == qualifiedName
 
 
 @pytest.mark.parametrize(
     'annotation',
     [
-        '',
         'None',
         'IterableDataset[int]',
         'IteratorResult',
@@ -688,94 +777,163 @@ def testQualifiedReturnAnnotations(
         'typing.IterableDataset[int]',
         'typing.GeneratorResult[int]',
         'list[typing.Iterator[int]]',
+        'Generator[int] | None',
         'typing.Generator[int] | None',
+        'Optional[Iterator[int]]',
         'typing.Iterator[int][str]',
         'typing.Iterator(int)',
         'factory().Generator[int]',
         'wrapper[int].Iterator',
         '"typing.Generator[int]"',
         '"typing.Iterator[int]"',
+        '"Generator[int]"',
+        '"Iterator[int]"',
+        'Annotated[Iterator[int], "meta"]',
     ],
 )
 def testUnrelatedReturnAnnotations(annotation: str) -> None:
     """
     Test that annotations that only resemble a generator or iterator are not
-    recognized by any of the detectors.
+    recognized by any of the detectors, and are not found as qualified
+    generator or iterator names either.
 
-    The cases cover a missing annotation, ``None``, names that merely start
-    with one of the six names (such as ``IterableDataset``), a matching name
-    nested inside another type or a union, a double subscript, a call, a
-    qualifier whose root is not a plain name, and string forward references.
+    The cases cover ``None``, names that merely start with one of the six names
+    (such as ``IterableDataset``), a matching name nested inside another type
+    or a union, a double subscript, a call, a qualifier whose root is not a
+    plain name, and string forward references.
     """
-    returnAnnotation = f' -> {annotation}' if annotation else ''
-    node = ast.parse(f'def func(){returnAnnotation}: ...').body[0]
+    node = ast.parse(f'def func() -> {annotation}: ...').body[0]
     assert isinstance(node, ast.FunctionDef)
     assert getGeneratorAnnotationKind(node) is None
     assert not hasGeneratorAsReturnAnnotation(node)
     assert not hasIteratorOrIterableAsReturnAnnotation(node)
+    assert getQualifiedGeneratorOrIteratorName(node) is None
 
 
 @pytest.mark.parametrize('funcKeyword', ['def', 'async def'])
 @pytest.mark.parametrize(
-    ('annotation', 'expected'),
+    ('annotation', 'bareName', 'qualifiedName'),
     [
-        # No return annotation, or one with no name to extract
-        ('', None),
-        ('None', None),
-        ('"typing.Iterator[int]"', None),
-        ('Iterator[int] | None', None),
-        ('typing.Iterator[int][str]', None),
-        ('typing.Iterator(int)', None),
-        ('factory().Generator[int]', None),
-        ('wrapper[int].Iterator', None),
-        ('None.Generator', None),
-        ('...', None),
-        ('[int]', None),
+        # Not a name
+        ('None', None, None),
+        ('"typing.Iterator[int]"', None, None),
+        ('Iterator[int] | None', None, None),
+        ('typing.Iterator[int] | None', None, None),
+        ('typing.Iterator[int][str]', None, None),
+        ('typing.Iterator(int)', None, None),
+        ('...', None, None),
+        ('[int]', None, None),
         # Bare names, with or without a subscript
-        ('int', 'int'),
-        ('Generator', 'Generator'),
-        ('Generator[int, None, str]', 'Generator'),
-        ('AsyncIterable[int]', 'AsyncIterable'),
-        # Qualified names: only the last component is returned
-        ('typing.Generator[int]', 'Generator'),
-        ('collections.abc.Iterator[int]', 'Iterator'),
-        ('t.Iterable', 'Iterable'),
-        ('a.b.c.d.AsyncGenerator[int]', 'AsyncGenerator'),
-        ('hello.world.good.morning', 'morning'),
-        ('Generator.Iterator', 'Iterator'),
-        # The AST does not keep parentheses or spacing
-        ('(typing.Generator)[int]', 'Generator'),
-        ('typing . Generator [ int ]', 'Generator'),
+        ('int', 'int', None),
+        ('Generator', 'Generator', None),
+        ('Generator[int, None, str]', 'Generator', None),
+        ('AsyncIterable[int]', 'AsyncIterable', None),
+        # Only the outermost name is returned; callers match it exactly
+        ('Optional[Iterator[int]]', 'Optional', None),
+        ('list[typing.Iterator[int]]', 'list', None),
+        ('IterableDataset[int]', 'IterableDataset', None),
+        # Qualified names are not bare names. The ones whose last part is
+        # one of the six names are found as qualified names.
+        ('typing.Generator[int]', None, 'typing.Generator'),
+        ('collections.abc.Iterator[int]', None, 'collections.abc.Iterator'),
+        ('t.Iterable', None, 't.Iterable'),
+        ('a.b.c.d.AsyncGenerator[int]', None, 'a.b.c.d.AsyncGenerator'),
+        ('Generator.Iterator', None, 'Generator.Iterator'),
+        ('hello.world.good.morning', None, None),
+        ('typing.GeneratorResult[int]', None, None),
+        ("typing.Annotated[Iterator[int], 'meta']", None, None),
         # Imports are not resolved, so a non-typing class named
         # `Generator` looks the same as `typing.Generator`
-        ('np.random.Generator', 'Generator'),
-        # Only the outermost name is returned; callers match it exactly
-        ('Optional[Iterator[int]]', 'Optional'),
-        ('list[typing.Iterator[int]]', 'list'),
-        ("typing.Annotated[Iterator[int], 'meta']", 'Annotated'),
-        ('IterableDataset[int]', 'IterableDataset'),
-        ('typing.GeneratorResult[int]', 'GeneratorResult'),
+        ('np.random.Generator', None, 'np.random.Generator'),
+        # The AST does not keep parentheses or spacing
+        ('(Generator)[int]', 'Generator', None),
+        ('Generator [ int ]', 'Generator', None),
+        ('(typing.Generator)[int]', None, 'typing.Generator'),
+        ('typing . Generator [ int ]', None, 'typing.Generator'),
+        # A qualifier whose root is not a plain name
+        ('factory().Generator[int]', None, None),
+        ('wrapper[int].Iterator', None, None),
+        ('None.Generator', None, None),
     ],
 )
 def testGetReturnAnnotationName(
         funcKeyword: str,
         annotation: str,
-        expected: str | None,
+        bareName: str | None,
+        qualifiedName: str | None,
 ) -> None:
     """
-    Test that _getReturnAnnotationName() returns the last name of the return
-    annotation, or None when the annotation has no name to extract.
+    Test which name _getReturnAnnotationName() and
+    getQualifiedGeneratorOrIteratorName() get from a return annotation.
 
-    The helper only removes one outer subscript and walks an attribute chain
-    down to a plain-name root. It does not resolve imports, so
-    ``np.random.Generator`` gives ``Generator``, just like ``typing.Generator``
-    does. It also does not look inside other types, so
-    ``Optional[Iterator[int]]`` gives ``Optional``; the callers then compare
-    the name exactly. Because it reads the AST rather than the source text,
-    parentheses and spacing make no difference. Each case runs for both ``def``
-    and ``async def``.
+    _getReturnAnnotationName() only removes one outer subscript, and gives the
+    name (``bareName``) if what is left is a plain name. It does not look
+    inside other types, so ``Optional[Iterator[int]]`` gives ``Optional``; the
+    callers then compare the name exactly. A qualified name gives None.
+
+    getQualifiedGeneratorOrIteratorName() removes one outer subscript too, and
+    gives the dotted name (``qualifiedName``) if its last part is one of the
+    six generator and iterator names and its root is a plain name. It does not
+    resolve imports, so ``np.random.Generator`` is found just like
+    ``typing.Generator``.
+
+    Because both read the AST rather than the source text, parentheses and
+    spacing make no difference. Each case runs for both ``def`` and ``async
+    def``.
     """
-    returnAnnotation = f' -> {annotation}' if annotation else ''
-    node = ast.parse(f'{funcKeyword} func(){returnAnnotation}: ...').body[0]
+    src = f'{funcKeyword} func() -> {annotation}: ...'
+    node = ast.parse(src).body[0]
     assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-    assert _getReturnAnnotationName(node) == expected
+    assert _getReturnAnnotationName(node) == bareName
+    assert getQualifiedGeneratorOrIteratorName(node) == qualifiedName
+
+
+@pytest.mark.parametrize('funcKeyword', ['def', 'async def'])
+def testReturnAnnotationNameWithoutAnnotation(funcKeyword: str) -> None:
+    """
+    Test that _getReturnAnnotationName() and
+    getQualifiedGeneratorOrIteratorName() both give None for a function without
+    a return annotation.
+    """
+    node = ast.parse(f'{funcKeyword} func(): ...').body[0]
+    assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    assert _getReturnAnnotationName(node) is None
+    assert getQualifiedGeneratorOrIteratorName(node) is None
+
+
+@pytest.mark.parametrize(
+    ('src', 'newName', 'expected'),
+    [
+        (
+            'def func(a: int) -> typing.Iterator:\n    yield a',
+            'Iterator',
+            'def func(a: int) -> Iterator:\n    yield a',
+        ),
+        (
+            'def func(a: int) -> typing.Iterator[int]:\n    yield a',
+            'Iterator',
+            'def func(a: int) -> Iterator[int]:\n    yield a',
+        ),
+        (
+            'async def func() -> collections.abc.AsyncGenerator[int, t.Any]:\n'
+            '    yield 1',
+            'AsyncGenerator',
+            'async def func() -> AsyncGenerator[int, t.Any]:\n    yield 1',
+        ),
+    ],
+)
+def testReplaceReturnAnnotationName(
+        src: str,
+        newName: str,
+        expected: str,
+) -> None:
+    """
+    Test that replaceReturnAnnotationName() gives a copy of the function in
+    which only the name in the return annotation is different (the subscript
+    stays), and that it doesn't change the original function.
+    """
+    node = ast.parse(src).body[0]
+    assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    newNode = replaceReturnAnnotationName(node, newName)
+    assert ast.unparse(newNode) == expected
+    assert ast.unparse(node) == src

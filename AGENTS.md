@@ -116,5 +116,25 @@ function signatures. The core architecture consists of:
 
 1. When writing tests, use pytest.parametrized. Use "flat" test functions
    instead of using classes.
-2. Use camelCase in this repo
-3. Add type hints wherever possible
+2. Give every test function that you add or change a docstring that explains
+   what it tests.
+3. In tests, compare the actual result directly with hard-coded expected
+   values, such as the full text of each violation. Don't build the expected
+   values with a helper function, and don't simplify the actual result with one
+   before comparing. A bug in the helper could hide a bug in the code.
+4. Use camelCase in this repo
+5. Add type hints wherever possible
+
+## 5. Code review rules
+
+When you review a change, review all of it: the code, the tests, and the docs.
+For the tests, also check these two things, which are easy to miss:
+
+1. The docstring of every test function that was added or changed describes
+   what the function really tests.
+2. The tests cover enough. It is not enough that every function and method is
+   covered. Check that:
+   - All the logic is covered, such as every branch, and every condition that
+     can change the result.
+   - No test cases are missing, such as edge cases, and cases in which nothing
+     should happen.
