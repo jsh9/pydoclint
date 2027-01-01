@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Fixed
+  - Fixed a typo in `docs/config_options.md` (`invidually` → `individually`) (#363)
   - In native mode, a longer code that contains a violation's code no longer
     suppresses it. For example, `# noqa: DOC1010` and `# noqa: XDOC101` don't
     suppress `DOC101` anymore (#359)
