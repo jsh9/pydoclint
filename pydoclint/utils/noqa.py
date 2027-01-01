@@ -12,7 +12,16 @@ if TYPE_CHECKING:
     from pydoclint.utils.ast_types import ClassOrFunctionDef
 
 ALLOWED_NOQA_LOCATIONS = {'definition', 'docstring'}
-DOC_CODE_PATTERN = re.compile(r'DOC\d{1,3}', flags=re.IGNORECASE)
+
+# Finds "DOC" with one to three digits. A code must not be cut out of a longer
+# one, so there is no match right after an ASCII letter or digit (`XDOC101`),
+# or right before another digit of any script (`DOC1010`). Anything else may
+# touch a code, such as the letters in `DOC1xx`, punctuation, or non-ASCII
+# letters without a space in between.
+#
+# Only "DOC" ignores case. If the whole pattern did, `[A-Za-z]` would also
+# match four non-ASCII letters, such as the Turkish dotless i (U+0131).
+DOC_CODE_REGEX_PATTERN = re.compile(r'(?<![A-Za-z0-9])(?i:DOC)\d{1,3}(?!\d)')
 
 
 def parseNoqaComment(comment: str) -> set[str]:
@@ -45,7 +54,7 @@ def parseNoqaComment(comment: str) -> set[str]:
     remainder = remainder[1:]
     return {
         match.group(0).upper()
-        for match in DOC_CODE_PATTERN.finditer(remainder)
+        for match in DOC_CODE_REGEX_PATTERN.finditer(remainder)
     }
 
 

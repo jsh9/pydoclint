@@ -91,3 +91,34 @@ def testNativeModeCliDefinitionNoqa(style: str) -> None:
     assert 'funcDocstringComment' in result.output
     assert 'DOC103: Function `funcDefinitionComment`' not in result.output
     assert 'DOC101: Function `funcDefinitionComment`' in result.output
+
+
+@pytest.mark.parametrize('location', ['docstring', 'definition'])
+def testNativeModeNoqaCodeBoundaries(location: str) -> None:
+    """
+    Ensure native mode reports exactly the violations that the docstrings in
+    ``code_boundaries.py`` ask for, with both values of
+    ``--native-mode-noqa-location``.
+
+    For example, ``exactCode`` has the comment ``# noqa: DOC101``, so only
+    DOC103 must be reported. ``exactCodes`` has ``# noqa: DOC101, DOC103``, so
+    nothing must be reported.
+    """
+    violations = _checkFile(
+        filename=DATA_DIR / 'code_boundaries.py',
+        style='google',
+        nativeModeNoqaLocation=location,
+    )
+    assert list(map(str, violations)) == [
+        'DOC101: Function `noComment`: Docstring contains fewer arguments than in function signature.',
+        'DOC103: Function `noComment`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
+        'DOC103: Function `exactCode`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
+        'DOC101: Function `placeholderOfOtherCategory`: Docstring contains fewer arguments than in function signature.',
+        'DOC103: Function `placeholderOfOtherCategory`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
+        'DOC101: Function `tooManyDigits`: Docstring contains fewer arguments than in function signature.',
+        'DOC103: Function `tooManyDigits`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
+        'DOC101: Function `otherLinterCode`: Docstring contains fewer arguments than in function signature.',
+        'DOC103: Function `otherLinterCode`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
+        'DOC101: Function `validAfterTooManyDigits`: Docstring contains fewer arguments than in function signature.',
+        'DOC101: Function `nonAsciiBeforeCode`: Docstring contains fewer arguments than in function signature.',
+    ]

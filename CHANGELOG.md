@@ -1,5 +1,13 @@
 # Change Log
 
+## [Unreleased]
+
+- Fixed
+  - In native mode, a longer code that contains a violation's code no longer
+    suppresses it. For example, `# noqa: DOC1010` and `# noqa: XDOC101` don't
+    suppress `DOC101` anymore. This also means that codes need a separator: in
+    `# noqa: DOC101DOC103`, only `DOC101` counts (#359)
+
 ## [0.13.0] - 2027-01-01
 
 - Added
