@@ -1251,8 +1251,8 @@ def generateBareNameNote(qualifiedName: str) -> str:
     return (
         f'(Note: pydoclint only recognizes the bare name `{bareName}`, not'
         f' `{qualifiedName}`. If this is the `{bareName}` from `typing` or'
-        f' `collections.abc`, please import it using "from collections.abc'
-        f' import {bareName}" and write `{bareName}` instead.)'
+        f' `collections.abc`, please import it using "from XXX import'
+        f' {bareName}" and write `{bareName}` instead.)'
     )
 
 

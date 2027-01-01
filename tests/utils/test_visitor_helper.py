@@ -2570,24 +2570,22 @@ def testShouldIgnoreArgumentName(
             'typing.Iterator',
             '(Note: pydoclint only recognizes the bare name `Iterator`, not'
             ' `typing.Iterator`. If this is the `Iterator` from `typing` or'
-            ' `collections.abc`, please import it using "from collections.abc'
-            ' import Iterator" and write `Iterator` instead.)',
+            ' `collections.abc`, please import it using "from XXX import'
+            ' Iterator" and write `Iterator` instead.)',
         ),
         (
             'collections.abc.Generator',
             '(Note: pydoclint only recognizes the bare name `Generator`, not'
             ' `collections.abc.Generator`. If this is the `Generator` from'
-            ' `typing` or `collections.abc`, please import it using "from'
-            ' collections.abc import Generator" and write `Generator`'
-            ' instead.)',
+            ' `typing` or `collections.abc`, please import it using "from XXX'
+            ' import Generator" and write `Generator` instead.)',
         ),
         (
             't.AsyncIterable',
             '(Note: pydoclint only recognizes the bare name `AsyncIterable`,'
             ' not `t.AsyncIterable`. If this is the `AsyncIterable` from'
-            ' `typing` or `collections.abc`, please import it using "from'
-            ' collections.abc import AsyncIterable" and write `AsyncIterable`'
-            ' instead.)',
+            ' `typing` or `collections.abc`, please import it using "from XXX'
+            ' import AsyncIterable" and write `AsyncIterable` instead.)',
         ),
     ],
 )

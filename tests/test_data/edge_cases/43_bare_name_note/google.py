@@ -3,8 +3,8 @@
 # Some of the violations end with this note:
 #
 #     (Note: pydoclint only recognizes the bare name `Iterator`, not
-#     `typing.Iterator`. [...] please import it using "from collections.abc
-#     import Iterator" and write `Iterator` instead.)
+#     `typing.Iterator`. [...] please import it using "from XXX import
+#     Iterator" and write `Iterator` instead.)
 #
 # A violation has the note if both of these are true:
 #

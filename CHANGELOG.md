@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.13.0] - 2026-12-31
+## [0.13.0] - 2027-01-01
 
 - Added
   - If a function yields and its return annotation is a qualified name such as
