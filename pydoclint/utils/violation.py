@@ -176,6 +176,7 @@ class Violation:
         self.violationMsg = VIOLATION_CODES[code]
         self.msgPrefix = msgPrefix
         self.msgPostfix = msgPostfix
+        self.hint = ''
         self.msg = f'{msgPrefix} {self.violationMsg} {msgPostfix}'.strip()
 
     @property
@@ -209,11 +210,19 @@ class Violation:
         # Allows usage in sets/dicts while matching __eq__ behavior
         return hash((self.line, self.code, self.msg))
 
+    @property
+    def displayMsg(self) -> str:
+        """Show hints without changing the text used to match baselines."""
+        if self.hint:
+            return self.appendMoreMsg(self.hint).msg
+
+        return self.msg
+
     def getInfoForFlake8(self) -> tuple[int, int, str]:
         """Get the violation info for flake8"""
         colOffset: int = 0  # we don't need column offset to locate the issue
         # No colon, because that would cause 'yesqa' issues:
-        msg = f'{self.fullErrorCode} {self.msg}'
+        msg = f'{self.fullErrorCode} {self.displayMsg}'
         return self.line, colOffset, msg
 
     def appendNote(self, note: str) -> Violation:

@@ -30,6 +30,11 @@ Enable
 [`--check-class-attributes`](https://jsh9.github.io/pydoclint/config_options.html)
 to compare these attributes with the class docstring.
 
+With `--check-arg-order=True` (the default), `DOC604` points to the first
+attribute out of order. For example, if the docstring for `MyPet` lists
+`weight_in_kg` immediately after `name`, the message includes "At position 2,
+the docstring lists `weight_in_kg` instead of `age_in_months`."
+
 _pydoclint_ uses the following convention for NumPy, Google, and Sphinx
 docstrings:
 

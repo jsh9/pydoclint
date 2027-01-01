@@ -703,6 +703,16 @@ def checkNameOrderAndTypeHintsOfDocArgsAgainstCodeArgs(
         checkTypeHint=True,
         orderMatters=shouldCheckArgOrder,
     ):
+        if codeArgsAreClassAttributes and shouldCheckArgOrder:
+            pairs = zip(docArgs.infoList, codeArgs.infoList, strict=False)
+            for position, (docArg, codeArg) in enumerate(pairs, start=1):
+                if docArg.name != codeArg.name:
+                    violationForOrderMismatch.hint = (
+                        f'At position {position}, the docstring lists'
+                        f' `{docArg.name}` instead of `{codeArg.name}`.'
+                    )
+                    break
+
         if docArgs.equals(
             codeArgs,
             checkTypeHint=True,

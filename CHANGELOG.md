@@ -7,6 +7,8 @@
     suppresses it. For example, `# noqa: DOC1010` and `# noqa: XDOC101` don't
     suppress `DOC101` anymore (#359)
 - Changed
+  - `DOC604` now shows the first out-of-order class attribute and the name
+    expected at that position. Existing baseline entries still match (#211)
   - This is a breaking change: native mode reads `# noqa` comments by the same
     rule as _flake8_. The codes come right after the colon, separated by commas
     or whitespace, and the list ends at the first thing that isn't a code. Some

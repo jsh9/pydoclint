@@ -250,6 +250,54 @@ def testClassAttributes(
     assert list(map(str, violations)) == expectedViolations[checkClassAttr]
 
 
+@pytest.mark.parametrize(
+    ('style', 'line'), [('google', 149), ('numpy', 179), ('sphinx', 172)]
+)
+def testClassAttributeOrderHint(
+        style: str,
+        line: int,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """
+    Show the first misplaced attribute in native and flake8 output, without
+    changing the DOC604 message stored in existing baselines.
+    """
+    fixture = DATA_DIR / f'{style}/class_attributes/cases.py'
+    violations = _checkFile(
+        filename=fixture, checkClassAttributes=True, style=style
+    )
+    violation = next(v for v in violations if v.code == 604)
+    assert str(violation) == (
+        'DOC604: Class `MyClass9`: Attributes are the same in docstring and'
+        ' class def, but are in a different order.  (Please read'
+        ' https://jsh9.github.io/pydoclint/checking_class_attributes.html'
+        ' on how to correctly document class attributes.)'
+    )
+    assert violation.getInfoForFlake8() == (
+        line,
+        0,
+        'DOC604 Class `MyClass9`: Attributes are the same in docstring and'
+        ' class def, but are in a different order. At position 2, the docstring'
+        ' lists `arg2` instead of `arg3`.  (Please read'
+        ' https://jsh9.github.io/pydoclint/checking_class_attributes.html'
+        ' on how to correctly document class attributes.)',
+    )
+    result = _runCliInSandbox(
+        tmp_path,
+        monkeypatch,
+        fixture=fixture,
+        cliArgs=[f'--style={style}', '--check-class-attributes=True', 'pkg'],
+    )
+    assert (
+        'DOC604: Class `MyClass9`: Attributes are the same in docstring and'
+        ' class def, but are in a different order. At position 2, the docstring'
+        ' lists `arg2` instead of `arg3`.  (Please read'
+        ' https://jsh9.github.io/pydoclint/checking_class_attributes.html'
+        ' on how to correctly document class attributes.)'
+    ) in result.output
+
+
 @pytest.mark.parametrize('style', ALL_STYLES)
 def testClassAttributesWithSeparatedDocstrings(style: str) -> None:
     violations = _checkFile(

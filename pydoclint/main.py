@@ -867,7 +867,7 @@ def main(  # noqa: C901, PLR0915
                         nl=False,
                         err=echoAsError,
                     )
-                    click.echo(f': {violation.msg}', err=echoAsError)
+                    click.echo(f': {violation.displayMsg}', err=echoAsError)
 
     if violationCounter > 0:
         ctx.exit(1)
