@@ -2818,107 +2818,310 @@ def testIgnoredClassAttributeNamesAreExactExtras(
 
 
 @pytest.mark.parametrize('style', ALL_STYLES)
-@pytest.mark.parametrize('suffix', ['.py', '.pyi'])
-def testQualifiedAnnotations(style: str, suffix: str) -> None:
+@pytest.mark.parametrize(
+    ('suffix', 'expected'),
+    [
+        (
+            '.py',
+            [
+                # Once for the "Returns" section, once for the "Yields" section
+                'DOC405: Function `yieldAndReturn` has both "return" and'
+                ' "yield" statements. Please use Generator[YieldType,'
+                ' SendType, ReturnType] as the return type annotation, and'
+                ' put your yield type in YieldType and return type in'
+                ' ReturnType. More details in'
+                ' https://jsh9.github.io/pydoclint/notes_generator_vs_iterator.html'
+                ' (Note: pydoclint only recognizes the bare name `Generator`,'
+                ' not `collections.abc.Generator`. If this is the `Generator`'
+                ' from `typing` or `collections.abc`, please import it using'
+                ' "from XXX import Generator" and write `Generator` instead.)',
+                'DOC405: Function `yieldAndReturn` has both "return" and'
+                ' "yield" statements. Please use Generator[YieldType,'
+                ' SendType, ReturnType] as the return type annotation, and'
+                ' put your yield type in YieldType and return type in'
+                ' ReturnType. More details in'
+                ' https://jsh9.github.io/pydoclint/notes_generator_vs_iterator.html'
+                ' (Note: pydoclint only recognizes the bare name `Generator`,'
+                ' not `collections.abc.Generator`. If this is the `Generator`'
+                ' from `typing` or `collections.abc`, please import it using'
+                ' "from XXX import Generator" and write `Generator` instead.)',
+                'DOC201: Function `shortGenerator` does not have a return'
+                ' section in docstring (Note: pydoclint only recognizes the'
+                ' bare name `Generator`, not `t.Generator`. If this is the'
+                ' `Generator` from `typing` or `collections.abc`, please'
+                ' import it using "from XXX import Generator" and write'
+                ' `Generator` instead.)',
+                'DOC203: Function `shortGenerator` return type(s) in'
+                ' docstring not consistent with the return annotation. Return'
+                ' annotation has 1 type(s); docstring return section has 0'
+                ' type(s). (Note: pydoclint only recognizes the bare name'
+                ' `Generator`, not `t.Generator`. If this is the `Generator`'
+                ' from `typing` or `collections.abc`, please import it using'
+                ' "from XXX import Generator" and write `Generator` instead.)',
+                'DOC403: Function `shortGenerator` has a "Yields" section in'
+                ' the docstring, but there are no "yield" statements, or the'
+                ' return annotation is not a Generator/Iterator/Iterable. (Or'
+                ' it could be because the function lacks a return'
+                ' annotation.) (Note: pydoclint only recognizes the bare name'
+                ' `Generator`, not `t.Generator`. If this is the `Generator`'
+                ' from `typing` or `collections.abc`, please import it using'
+                ' "from XXX import Generator" and write `Generator` instead.)',
+                'DOC404: Function `shortGenerator` yield type(s) in docstring'
+                ' not consistent with the return annotation. Return'
+                ' annotation does not exist or is not'
+                ' Generator[...]/Iterator[...]/Iterable[...], but docstring'
+                ' "yields" section has 1 type(s). (Note: pydoclint only'
+                ' recognizes the bare name `Generator`, not `t.Generator`. If'
+                ' this is the `Generator` from `typing` or `collections.abc`,'
+                ' please import it using "from XXX import Generator" and'
+                ' write `Generator` instead.)',
+                'DOC201: Function `asyncGenerator` does not have a return'
+                ' section in docstring (Note: pydoclint only recognizes the'
+                ' bare name `AsyncGenerator`, not `typing.AsyncGenerator`. If'
+                ' this is the `AsyncGenerator` from `typing` or'
+                ' `collections.abc`, please import it using "from XXX import'
+                ' AsyncGenerator" and write `AsyncGenerator` instead.)',
+                'DOC203: Function `asyncGenerator` return type(s) in'
+                ' docstring not consistent with the return annotation. Return'
+                ' annotation has 1 type(s); docstring return section has 0'
+                ' type(s). (Note: pydoclint only recognizes the bare name'
+                ' `AsyncGenerator`, not `typing.AsyncGenerator`. If this is'
+                ' the `AsyncGenerator` from `typing` or `collections.abc`,'
+                ' please import it using "from XXX import AsyncGenerator" and'
+                ' write `AsyncGenerator` instead.)',
+                'DOC403: Function `asyncGenerator` has a "Yields" section in'
+                ' the docstring, but there are no "yield" statements, or the'
+                ' return annotation is not a Generator/Iterator/Iterable. (Or'
+                ' it could be because the function lacks a return'
+                ' annotation.) (Note: pydoclint only recognizes the bare name'
+                ' `AsyncGenerator`, not `typing.AsyncGenerator`. If this is'
+                ' the `AsyncGenerator` from `typing` or `collections.abc`,'
+                ' please import it using "from XXX import AsyncGenerator" and'
+                ' write `AsyncGenerator` instead.)',
+                'DOC404: Function `asyncGenerator` yield type(s) in docstring'
+                ' not consistent with the return annotation. Return'
+                ' annotation does not exist or is not'
+                ' Generator[...]/Iterator[...]/Iterable[...], but docstring'
+                ' "yields" section has 1 type(s). (Note: pydoclint only'
+                ' recognizes the bare name `AsyncGenerator`, not'
+                ' `typing.AsyncGenerator`. If this is the `AsyncGenerator`'
+                ' from `typing` or `collections.abc`, please import it using'
+                ' "from XXX import AsyncGenerator" and write `AsyncGenerator`'
+                ' instead.)',
+                'DOC201: Function `iterator` does not have a return section'
+                ' in docstring (Note: pydoclint only recognizes the bare name'
+                ' `Iterator`, not `collections.abc.Iterator`. If this is the'
+                ' `Iterator` from `typing` or `collections.abc`, please'
+                ' import it using "from XXX import Iterator" and write'
+                ' `Iterator` instead.)',
+                'DOC203: Function `iterator` return type(s) in docstring not'
+                ' consistent with the return annotation. Return annotation'
+                ' has 1 type(s); docstring return section has 0 type(s).'
+                ' (Note: pydoclint only recognizes the bare name `Iterator`,'
+                ' not `collections.abc.Iterator`. If this is the `Iterator`'
+                ' from `typing` or `collections.abc`, please import it using'
+                ' "from XXX import Iterator" and write `Iterator` instead.)',
+                'DOC403: Function `iterator` has a "Yields" section in the'
+                ' docstring, but there are no "yield" statements, or the'
+                ' return annotation is not a Generator/Iterator/Iterable. (Or'
+                ' it could be because the function lacks a return'
+                ' annotation.) (Note: pydoclint only recognizes the bare name'
+                ' `Iterator`, not `collections.abc.Iterator`. If this is the'
+                ' `Iterator` from `typing` or `collections.abc`, please'
+                ' import it using "from XXX import Iterator" and write'
+                ' `Iterator` instead.)',
+                'DOC404: Function `iterator` yield type(s) in docstring not'
+                ' consistent with the return annotation. Return annotation'
+                ' does not exist or is not'
+                ' Generator[...]/Iterator[...]/Iterable[...], but docstring'
+                ' "yields" section has 1 type(s). (Note: pydoclint only'
+                ' recognizes the bare name `Iterator`, not'
+                ' `collections.abc.Iterator`. If this is the `Iterator` from'
+                ' `typing` or `collections.abc`, please import it using "from'
+                ' XXX import Iterator" and write `Iterator` instead.)',
+                'DOC201: Function `randomGenerator` does not have a return'
+                ' section in docstring',
+                'DOC203: Function `randomGenerator` return type(s) in'
+                ' docstring not consistent with the return annotation. Return'
+                ' annotation has 1 type(s); docstring return section has 0'
+                ' type(s).',
+            ],
+        ),
+        (
+            '.pyi',
+            [
+                'DOC203: Function `yieldAndReturn` return type(s) in'
+                ' docstring not consistent with the return annotation. Return'
+                " annotation types: ['collections.abc.Generator[int, None,"
+                " str]']; docstring return section types: ['str'] (Note:"
+                ' pydoclint only recognizes the bare name `Generator`, not'
+                ' `collections.abc.Generator`. If this is the `Generator`'
+                ' from `typing` or `collections.abc`, please import it using'
+                ' "from XXX import Generator" and write `Generator` instead.)',
+                'DOC403: Function `yieldAndReturn` has a "Yields" section in'
+                ' the docstring, but there are no "yield" statements, or the'
+                ' return annotation is not a Generator/Iterator/Iterable. (Or'
+                ' it could be because the function lacks a return'
+                ' annotation.) (Note: pydoclint only recognizes the bare name'
+                ' `Generator`, not `collections.abc.Generator`. If this is'
+                ' the `Generator` from `typing` or `collections.abc`, please'
+                ' import it using "from XXX import Generator" and write'
+                ' `Generator` instead.)',
+                'DOC201: Function `shortGenerator` does not have a return'
+                ' section in docstring (Note: pydoclint only recognizes the'
+                ' bare name `Generator`, not `t.Generator`. If this is the'
+                ' `Generator` from `typing` or `collections.abc`, please'
+                ' import it using "from XXX import Generator" and write'
+                ' `Generator` instead.)',
+                'DOC203: Function `shortGenerator` return type(s) in'
+                ' docstring not consistent with the return annotation. Return'
+                ' annotation has 1 type(s); docstring return section has 0'
+                ' type(s). (Note: pydoclint only recognizes the bare name'
+                ' `Generator`, not `t.Generator`. If this is the `Generator`'
+                ' from `typing` or `collections.abc`, please import it using'
+                ' "from XXX import Generator" and write `Generator` instead.)',
+                'DOC403: Function `shortGenerator` has a "Yields" section in'
+                ' the docstring, but there are no "yield" statements, or the'
+                ' return annotation is not a Generator/Iterator/Iterable. (Or'
+                ' it could be because the function lacks a return'
+                ' annotation.) (Note: pydoclint only recognizes the bare name'
+                ' `Generator`, not `t.Generator`. If this is the `Generator`'
+                ' from `typing` or `collections.abc`, please import it using'
+                ' "from XXX import Generator" and write `Generator` instead.)',
+                'DOC201: Function `asyncGenerator` does not have a return'
+                ' section in docstring (Note: pydoclint only recognizes the'
+                ' bare name `AsyncGenerator`, not `typing.AsyncGenerator`. If'
+                ' this is the `AsyncGenerator` from `typing` or'
+                ' `collections.abc`, please import it using "from XXX import'
+                ' AsyncGenerator" and write `AsyncGenerator` instead.)',
+                'DOC203: Function `asyncGenerator` return type(s) in'
+                ' docstring not consistent with the return annotation. Return'
+                ' annotation has 1 type(s); docstring return section has 0'
+                ' type(s). (Note: pydoclint only recognizes the bare name'
+                ' `AsyncGenerator`, not `typing.AsyncGenerator`. If this is'
+                ' the `AsyncGenerator` from `typing` or `collections.abc`,'
+                ' please import it using "from XXX import AsyncGenerator" and'
+                ' write `AsyncGenerator` instead.)',
+                'DOC403: Function `asyncGenerator` has a "Yields" section in'
+                ' the docstring, but there are no "yield" statements, or the'
+                ' return annotation is not a Generator/Iterator/Iterable. (Or'
+                ' it could be because the function lacks a return'
+                ' annotation.) (Note: pydoclint only recognizes the bare name'
+                ' `AsyncGenerator`, not `typing.AsyncGenerator`. If this is'
+                ' the `AsyncGenerator` from `typing` or `collections.abc`,'
+                ' please import it using "from XXX import AsyncGenerator" and'
+                ' write `AsyncGenerator` instead.)',
+                'DOC201: Function `iterator` does not have a return section'
+                ' in docstring (Note: pydoclint only recognizes the bare name'
+                ' `Iterator`, not `collections.abc.Iterator`. If this is the'
+                ' `Iterator` from `typing` or `collections.abc`, please'
+                ' import it using "from XXX import Iterator" and write'
+                ' `Iterator` instead.)',
+                'DOC203: Function `iterator` return type(s) in docstring not'
+                ' consistent with the return annotation. Return annotation'
+                ' has 1 type(s); docstring return section has 0 type(s).'
+                ' (Note: pydoclint only recognizes the bare name `Iterator`,'
+                ' not `collections.abc.Iterator`. If this is the `Iterator`'
+                ' from `typing` or `collections.abc`, please import it using'
+                ' "from XXX import Iterator" and write `Iterator` instead.)',
+                'DOC403: Function `iterator` has a "Yields" section in the'
+                ' docstring, but there are no "yield" statements, or the'
+                ' return annotation is not a Generator/Iterator/Iterable. (Or'
+                ' it could be because the function lacks a return'
+                ' annotation.) (Note: pydoclint only recognizes the bare name'
+                ' `Iterator`, not `collections.abc.Iterator`. If this is the'
+                ' `Iterator` from `typing` or `collections.abc`, please'
+                ' import it using "from XXX import Iterator" and write'
+                ' `Iterator` instead.)',
+                'DOC201: Function `randomGenerator` does not have a return'
+                ' section in docstring',
+                'DOC203: Function `randomGenerator` return type(s) in'
+                ' docstring not consistent with the return annotation. Return'
+                ' annotation has 1 type(s); docstring return section has 0'
+                ' type(s).',
+            ],
+        ),
+    ],
+)
+def testQualifiedAnnotations(
+        style: str,
+        suffix: str,
+        expected: list[str],
+) -> None:
     """
-    Test that correctly documented functions with qualified generator and
-    iterator annotations produce no violations.
+    Test what pydoclint reports for generators and iterators that have a
+    "qualified" return annotation.
 
-    The fixture uses ``typing.``, ``collections.abc.``, and a ``t.`` module
-    alias. It is checked both as a .py file with real bodies and as a .pyi stub
-    file with placeholder bodies (``...``).
+    Here, a "generator or iterator annotation" is a return annotation such as
+    ``Iterator[int]`` or ``Generator[int, None, str]``. It is "qualified" if
+    the name has a module in front of it, such as ``typing.Iterator[int]`` or
+    ``t.Generator[int, None, str]``.
+
+    pydoclint doesn't recognize qualified ones. For example, take this
+    function, whose docstring has a "Yields" section::
+
+        def count() -> typing.Iterator[int]:
+            ...
+            yield 1
+
+    pydoclint doesn't see an iterator annotation here, so it reports
+    violations, such as DOC403 (there is a "Yields" section, but the function
+    doesn't seem to yield anything). They would all go away if the annotation
+    were ``Iterator[int]``. So each of them ends with a note that says so::
+
+        (Note: pydoclint only recognizes the bare name `Iterator`, not
+        `typing.Iterator`. If this is the `Iterator` from `typing` or
+        `collections.abc`, please import it using "from XXX import Iterator"
+        and write `Iterator` instead.)
+
+    The fixture has functions like this one, with ``typing.``,
+    ``collections.abc.``, and ``t.`` (as after ``import typing as t``). It is
+    checked twice: as a .py file with real function bodies, and as a .pyi stub
+    file, where every body is ``...``.
+
+    The fixture also has ``randomGenerator``, which returns a
+    ``np.random.Generator``. That is a random number generator, not a Python
+    generator. Its violations are reported without the note.
     """
     violations = _checkFile(
         filename=DATA_DIR / f'{style}/qualified_annotations/cases{suffix}',
         style=style,
     )
-    assert list(map(str, violations)) == []
+    assert list(map(str, violations)) == expected
 
 
 @pytest.mark.parametrize('style', ALL_STYLES)
-def testQualifiedAnnotationsStillCheckBodies(
-        tmp_path: Path, style: str
+@pytest.mark.parametrize('suffix', ['.py', '.pyi'])
+def testQualifiedAnnotationsWrittenBare(
+        tmp_path: Path,
+        style: str,
+        suffix: str,
 ) -> None:
     """
-    Test that recognizing a qualified annotation does not skip body checks in
-    .py files.
+    Test that the generators and iterators in the fixture get no violations
+    once their return annotations are written as bare names.
 
-    The stub fixture is copied to a .py file, so its placeholder bodies
-    (``...``) are checked as real code. Every function that documents a
-    "Yields" section but never yields gets DOC403. ``yieldAndReturn`` also gets
-    DOC203: without "yield" statements, its documented return type ``str`` is
-    compared against the whole ``collections.abc.Generator[int, None, str]``
-    annotation. ``iterator`` also gets DOC201: without "yield" statements, an
-    ``Iterator`` annotation means the function returns an iterator object,
-    which needs a "Returns" section. A ``Generator`` annotation doesn't.
+    A bare name has no module in front of it: ``Iterator[int]`` is bare, and
+    ``typing.Iterator[int]`` is not.
+
+    This shows that the violations in ``testQualifiedAnnotations`` come from
+    the qualified names alone. The fixture is copied with the ``typing.``,
+    ``collections.abc.``, and ``t.`` prefixes removed from the return
+    annotations. ``np.random.Generator`` is left as it is, so
+    ``randomGenerator`` still gets DOC201 and DOC203.
     """
-    filename = tmp_path / 'cases.py'
-    shutil.copyfile(
-        DATA_DIR / f'{style}/qualified_annotations/cases.pyi', filename
-    )
+    fixture = DATA_DIR / f'{style}/qualified_annotations/cases{suffix}'
+    src = fixture.read_text(encoding='utf-8')
+    for prefix in ['collections.abc.', 'typing.', 't.']:
+        src = src.replace(f'-> {prefix}', '-> ')
+
+    filename = tmp_path / f'cases{suffix}'
+    filename.write_text(src, encoding='utf-8')
     violations = _checkFile(filename=filename, style=style)
     assert list(map(str, violations)) == [
-        'DOC203: Function `yieldAndReturn` return type(s) in docstring not'
-        ' consistent with the return annotation. Return annotation types:'
-        " ['collections.abc.Generator[int, None, str]']; docstring return"
-        " section types: ['str']",
-        'DOC403: Function `yieldAndReturn` has a "Yields" section in the'
-        ' docstring, but there are no "yield" statements, or the return'
-        ' annotation is not a Generator/Iterator/Iterable. (Or it could be'
-        ' because the function lacks a return annotation.)',
-        'DOC403: Function `shortGenerator` has a "Yields" section in the'
-        ' docstring, but there are no "yield" statements, or the return'
-        ' annotation is not a Generator/Iterator/Iterable. (Or it could be'
-        ' because the function lacks a return annotation.)',
-        'DOC403: Function `asyncGenerator` has a "Yields" section in the'
-        ' docstring, but there are no "yield" statements, or the return'
-        ' annotation is not a Generator/Iterator/Iterable. (Or it could be'
-        ' because the function lacks a return annotation.)',
-        'DOC201: Function `iterator` does not have a return section in'
+        'DOC201: Function `randomGenerator` does not have a return section in'
         ' docstring',
-        'DOC403: Function `iterator` has a "Yields" section in the docstring,'
-        ' but there are no "yield" statements, or the return annotation is'
-        ' not a Generator/Iterator/Iterable. (Or it could be because the'
-        ' function lacks a return annotation.)',
+        'DOC203: Function `randomGenerator` return type(s) in docstring not'
+        ' consistent with the return annotation. Return annotation has 1'
+        ' type(s); docstring return section has 0 type(s).',
     ]
-
-
-@pytest.mark.parametrize('style', ALL_STYLES)
-@pytest.mark.parametrize(
-    'requireYieldSectionWhenYieldingNothing', [False, True]
-)
-def testQualifiedAnnotationsYieldingNothing(
-        style: str,
-        requireYieldSectionWhenYieldingNothing: bool,
-) -> None:
-    """
-    Test that ``--require-yield-section-when-yielding-nothing`` works with a
-    qualified ``Iterable[None]`` annotation.
-
-    ``noneIterable`` is annotated ``t.Iterable[None]``, yields ``None``, and
-    has no "Yields" section. The missing section is reported (DOC402 and
-    DOC404) only when the option is on. Short-docstring skipping is turned off
-    because the docstring of ``noneIterable`` has no sections and would
-    otherwise be skipped.
-    """
-    violations = _checkFile(
-        filename=DATA_DIR / f'{style}/qualified_annotations/cases.py',
-        style=style,
-        skipCheckingShortDocstrings=False,
-        requireYieldSectionWhenYieldingNothing=(
-            requireYieldSectionWhenYieldingNothing
-        ),
-    )
-    expected = (
-        [
-            'DOC402: Function `noneIterable` has "yield" statements, but the'
-            ' docstring does not have a "Yields" section',
-            'DOC404: Function `noneIterable` yield type(s) in docstring not'
-            ' consistent with the return annotation. Return annotation'
-            ' exists, but docstring "yields" section does not exist or has 0'
-            ' type(s).',
-        ]
-        if requireYieldSectionWhenYieldingNothing
-        else []
-    )
-    assert list(map(str, violations)) == expected

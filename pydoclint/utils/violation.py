@@ -216,6 +216,12 @@ class Violation:
         msg = f'{self.fullErrorCode} {self.msg}'
         return self.line, colOffset, msg
 
+    def appendNote(self, note: str) -> Violation:
+        """Append a note to the whole message; return a new Violation object"""
+        new = deepcopy(self)
+        new.msg = f'{new.msg} {note}'
+        return new
+
     def appendMoreMsg(self, moreMsg: str) -> Violation:
         """Append more error message, and return a new Violation object"""
         new = deepcopy(self)

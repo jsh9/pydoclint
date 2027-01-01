@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import ast
+from collections import Counter
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
+    from pydoclint.utils.ast_types import FuncOrAsyncFuncDef
     from pydoclint.utils.return_arg import ReturnArg
     from pydoclint.utils.yield_arg import YieldArg
 
@@ -25,7 +27,12 @@ from pydoclint.utils.generic import (
 )
 from pydoclint.utils.parse_docstring import parseDocstringInGivenStyle
 from pydoclint.utils.return_anno import ReturnAnnotation
-from pydoclint.utils.return_yield_raise import GeneratorAnnotationKind
+from pydoclint.utils.return_yield_raise import (
+    GeneratorAnnotationKind,
+    hasReturnStatements,
+    hasReturnStatementsWithValue,
+    hasYieldStatements,
+)
 from pydoclint.utils.special_methods import checkIsPropertyMethod
 from pydoclint.utils.unparser_custom import unparseName
 from pydoclint.utils.violation import Violation
@@ -1154,6 +1161,99 @@ def extractYieldTypeFromGeneratorOrIteratorAnnotation(
         yieldType = stripQuotes(returnAnnoText)
 
     return yieldType
+
+
+def shouldUseBareName(
+        node: FuncOrAsyncFuncDef,
+        *,
+        qualifiedName: str,
+        hasYieldsSection: bool,
+        hasPlaceholderBody: bool,
+) -> bool:
+    """
+    Check whether the qualified name in the return annotation (such as
+    ``typing.Iterator``) should be a bare name (``Iterator``).
+
+    It should only if the function yields. Otherwise, the annotation may be
+    another type that ends with the same name (such as
+    ``np.random.Generator``), or the "Yields" section may be the mistake. If
+    the function also returns a value, only ``Generator`` should be a bare
+    name, because no other name is a correct annotation for it.
+
+    Parameters
+    ----------
+    node : FuncOrAsyncFuncDef
+        The function node.
+    qualifiedName : str
+        The qualified name in the return annotation.
+    hasYieldsSection : bool
+        Whether the docstring has a "Yields" section.
+    hasPlaceholderBody : bool
+        Whether the function is in a stub file or is an abstract method.
+
+    Returns
+    -------
+    bool
+        Whether the qualified name should be a bare name.
+    """
+    if not hasYieldStatements(node):
+        # A placeholder body has no "yield" statements to look for, so the
+        # "Yields" section is what shows that the function yields
+        return (
+            hasPlaceholderBody
+            and hasYieldsSection
+            and not hasReturnStatements(node)
+        )
+
+    if hasReturnStatementsWithValue(node):
+        # The function yields and returns a value, so it needs a `Generator`
+        # annotation (see DOC405). Any other bare name would be wrong too.
+        return getBareName(qualifiedName) == 'Generator'
+
+    return True
+
+
+def getBareName(qualifiedName: str) -> str:
+    """Get the last part of a qualified name"""
+    return qualifiedName.rsplit('.', maxsplit=1)[-1]
+
+
+def addNoteToViolations(
+        violations: list[Violation],
+        *,
+        note: str,
+        remainingViolations: list[Violation],
+) -> list[Violation]:
+    """
+    Add the note to the violations that go away when the user follows the note.
+
+    ``remainingViolations`` are the violations that are still there after that.
+    They are matched by their codes. If a code is there twice before and once
+    after, one of the two violations goes away, so only one gets the note.
+    """
+    remainingCounts: Counter[int] = Counter(
+        _.code for _ in remainingViolations
+    )
+    newViolations: list[Violation] = []
+    for violation in violations:
+        if remainingCounts[violation.code] > 0:
+            remainingCounts[violation.code] -= 1
+            newViolations.append(violation)
+        else:
+            newViolations.append(violation.appendNote(note))
+
+    return newViolations
+
+
+def generateBareNameNote(qualifiedName: str) -> str:
+    """Generate the note that asks for a bare name in the return annotation"""
+    bareName: str = getBareName(qualifiedName)
+    return (
+        f'(Note: pydoclint only recognizes the bare name `{bareName}`, not'
+        f' `{qualifiedName}`. If this is the `{bareName}` from `typing` or'
+        f' `collections.abc`, please import it using "from XXX import'
+        f' {bareName}" and write `{bareName}` instead.)'
+    )
 
 
 def getReturnTypeToDocument(
