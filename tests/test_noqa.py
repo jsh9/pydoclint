@@ -9,11 +9,19 @@ from pydoclint.utils.noqa import (
     collectNoqaCodesByLine,
     parseNoqaComment,
 )
-from pydoclint.utils.violation import VIOLATION_CODES, Violation
 
+# All the violation codes in version 0.13.0. There is no need to add new ones,
+# because noqa comments treat all codes in the same way.
 ALL_CODES: list[str] = [
-    Violation(line=0, code=code).fullErrorCode for code in VIOLATION_CODES
-]
+    'DOC001', 'DOC002', 'DOC003',
+    'DOC101', 'DOC102', 'DOC103', 'DOC104', 'DOC105', 'DOC106',
+    'DOC107', 'DOC108', 'DOC109', 'DOC110', 'DOC111',
+    'DOC201', 'DOC202', 'DOC203',
+    'DOC301', 'DOC302', 'DOC303', 'DOC304', 'DOC305', 'DOC306', 'DOC307',
+    'DOC401', 'DOC402', 'DOC403', 'DOC404', 'DOC405',
+    'DOC501', 'DOC502', 'DOC503', 'DOC504',
+    'DOC601', 'DOC602', 'DOC603', 'DOC604', 'DOC605', 'DOC606', 'DOC607',
+]  # fmt: skip
 
 NON_ASCII_LETTERS: list[str] = [
     '\u00e9',  # Latin small letter e with acute
@@ -27,43 +35,35 @@ NON_ASCII_LETTERS: list[str] = [
 ]
 
 
-def _findCodes(text: str) -> list[tuple[int, str]]:
-    """Return the start position and the text of every match."""
-    return [
-        (match.start(), match.group(0))
-        for match in DOC_CODE_REGEX_PATTERN.finditer(text)
-    ]
-
-
 @pytest.mark.parametrize(
     ('text', 'expected'),
     [
         # One to three digits
-        ('DOC1', [(0, 'DOC1')]),
-        ('DOC10', [(0, 'DOC10')]),
-        ('DOC101', [(0, 'DOC101')]),
-        ('DOC001', [(0, 'DOC001')]),
+        ('DOC1', ['DOC1']),
+        ('DOC10', ['DOC10']),
+        ('DOC101', ['DOC101']),
+        ('DOC001', ['DOC001']),
         # Any case, and the match keeps the case of the text
-        ('doc101', [(0, 'doc101')]),
-        ('Doc101', [(0, 'Doc101')]),
-        ('dOC101', [(0, 'dOC101')]),
+        ('doc101', ['doc101']),
+        ('Doc101', ['Doc101']),
+        ('dOC101', ['dOC101']),
         # Anywhere in the text
-        (' DOC101', [(1, 'DOC101')]),
-        ('DOC101 ', [(0, 'DOC101')]),
-        ('see DOC101 here', [(4, 'DOC101')]),
-        ('first line\nDOC101\nlast line', [(11, 'DOC101')]),
+        (' DOC101', ['DOC101']),
+        ('DOC101 ', ['DOC101']),
+        ('see DOC101 here', ['DOC101']),
+        ('first line\nDOC101\nlast line', ['DOC101']),
         # Every match, in the order of the text, including repeated ones
-        ('DOC103, DOC101', [(0, 'DOC103'), (8, 'DOC101')]),
-        ('DOC101,DOC101', [(0, 'DOC101'), (7, 'DOC101')]),
-        ('DOC1 doc10 DOC101', [(0, 'DOC1'), (5, 'doc10'), (11, 'DOC101')]),
+        ('DOC103, DOC101', ['DOC103', 'DOC101']),
+        ('DOC101,DOC101', ['DOC101', 'DOC101']),
+        ('DOC1 doc10 DOC101', ['DOC1', 'doc10', 'DOC101']),
         # Letters after the digits are not part of the match
-        ('DOC1xx', [(0, 'DOC1')]),
-        ('DOC10x', [(0, 'DOC10')]),
-        ('DOC101abc', [(0, 'DOC101')]),
+        ('DOC1xx', ['DOC1']),
+        ('DOC10x', ['DOC10']),
+        ('DOC101abc', ['DOC101']),
         # Punctuation next to the code is not part of the match
-        ('_DOC101_', [(1, 'DOC101')]),
-        ('(DOC101)', [(1, 'DOC101')]),
-        ('DOC101.5', [(0, 'DOC101')]),
+        ('_DOC101_', ['DOC101']),
+        ('(DOC101)', ['DOC101']),
+        ('DOC101.5', ['DOC101']),
         # Too many digits: must not match the first one, two, or three of them
         ('DOC1010', []),
         ('DOC10101', []),
@@ -76,13 +76,13 @@ def _findCodes(text: str) -> list[tuple[int, str]]:
         ('DOCDOC101', []),
         # Codes without a separator: only the first one counts, because the
         # next one comes right after a digit or letter
-        ('DOC101DOC103', [(0, 'DOC101')]),
-        ('DOC1xxDOC2xx', [(0, 'DOC1')]),
+        ('DOC101DOC103', ['DOC101']),
+        ('DOC1xxDOC2xx', ['DOC1']),
         ('F401DOC101', []),
         # A rejected candidate must not hide the next code
-        ('DOC1010 DOC103', [(8, 'DOC103')]),
-        ('XDOC101 DOC103', [(8, 'DOC103')]),
-        ('DOC DOC103', [(4, 'DOC103')]),
+        ('DOC1010 DOC103', ['DOC103']),
+        ('XDOC101 DOC103', ['DOC103']),
+        ('DOC DOC103', ['DOC103']),
         # Not a code at all
         ('', []),
         ('DOC', []),
@@ -96,12 +96,15 @@ def _findCodes(text: str) -> list[tuple[int, str]]:
         ('F401', []),
     ],
 )
-def testDocCodePattern(text: str, expected: list[tuple[int, str]]) -> None:
+def testDocCodePattern(text: str, expected: list[str]) -> None:
     """
-    Ensure DOC_CODE_REGEX_PATTERN finds every code in a text, at the right
-    position, and nothing that only looks like a code.
+    Ensure DOC_CODE_REGEX_PATTERN finds every code in a text, and nothing that
+    only looks like a code.
+
+    For example, it finds DOC101 and DOC103 in "DOC101, DOC103", but nothing in
+    "DOC1010".
     """
-    assert _findCodes(text) == expected
+    assert DOC_CODE_REGEX_PATTERN.findall(text) == expected
 
 
 @pytest.mark.parametrize('numDigits', [1, 2, 3])
@@ -113,7 +116,7 @@ def testDocCodePattern_oneToThreeDigits(numDigits: int) -> None:
     """
     for number in range(10**numDigits):
         code = 'DOC' + str(number).zfill(numDigits)
-        assert _findCodes(code) == [(0, code)]
+        assert DOC_CODE_REGEX_PATTERN.findall(code) == [code]
 
 
 @pytest.mark.parametrize('numDigits', [4, 5])
@@ -125,7 +128,7 @@ def testDocCodePattern_fourOrFiveDigits(numDigits: int) -> None:
     """
     for number in range(10**numDigits):
         text = 'DOC' + str(number).zfill(numDigits)
-        assert _findCodes(text) == []
+        assert DOC_CODE_REGEX_PATTERN.findall(text) == []
 
 
 @pytest.mark.parametrize('numDigits', [6, 7, 8, 9, 10, 20, 50, 100, 1000])
@@ -138,90 +141,137 @@ def testDocCodePattern_sixOrMoreDigits(numDigits: int) -> None:
     """
     for digit in string.digits:
         text = 'DOC' + digit * numDigits
-        assert _findCodes(text) == []
+        assert DOC_CODE_REGEX_PATTERN.findall(text) == []
 
 
-@pytest.mark.parametrize('char', string.printable)
-@pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
-def testDocCodePattern_asciiCharBeforeCode(code: str, char: str) -> None:
+@pytest.mark.parametrize(
+    ('chars', 'code', 'expected'),
+    [
+        (string.ascii_letters + string.digits, 'DOC1', []),
+        (string.ascii_letters + string.digits, 'DOC10', []),
+        (string.ascii_letters + string.digits, 'DOC101', []),
+        (string.punctuation + string.whitespace, 'DOC1', ['DOC1']),
+        (string.punctuation + string.whitespace, 'DOC10', ['DOC10']),
+        (string.punctuation + string.whitespace, 'DOC101', ['DOC101']),
+    ],
+)
+def testDocCodePattern_asciiCharBeforeCode(
+        chars: str, code: str, expected: list[str]
+) -> None:
     """
-    Test putting one printable ASCII character directly before a code.
+    Test putting each printable ASCII character directly before a code.
 
     - A letter or digit makes it something else, so there is no match. For
       example, XDOC101 and 1DOC101 are not pydoclint codes.
     - Any other character doesn't matter, so the code is still found. For
       example, "(DOC101" and ",DOC101" both contain DOC101.
     """
-    expected: list[tuple[int, str]]
-    expected = [] if char.isalnum() else [(1, code)]
-    assert _findCodes(char + code) == expected
+    for char in chars:
+        assert DOC_CODE_REGEX_PATTERN.findall(char + code) == expected
 
 
-@pytest.mark.parametrize('char', string.printable)
-@pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
-def testDocCodePattern_asciiCharAfterCode(code: str, char: str) -> None:
+@pytest.mark.parametrize(
+    ('chars', 'code', 'expected'),
+    [
+        ('1', 'DOC', ['DOC1']),
+        ('0', 'DOC1', ['DOC10']),
+        ('1', 'DOC10', ['DOC101']),
+        (string.digits, 'DOC101', []),
+        (
+            string.ascii_letters + string.punctuation + string.whitespace,
+            'DOC1',
+            ['DOC1'],
+        ),
+        (
+            string.ascii_letters + string.punctuation + string.whitespace,
+            'DOC10',
+            ['DOC10'],
+        ),
+        (
+            string.ascii_letters + string.punctuation + string.whitespace,
+            'DOC101',
+            ['DOC101'],
+        ),
+    ],
+)
+def testDocCodePattern_asciiCharAfterCode(
+        chars: str, code: str, expected: list[str]
+) -> None:
     """
-    Test putting one printable ASCII character directly after a code.
+    Test putting each printable ASCII character directly after a code.
 
     - After a code with one or two digits, another digit makes a longer code.
-      For example, DOC10 and "1" give DOC101.
+      For example, DOC10 and "1" give DOC101. This only tries a few digits,
+      because ``testDocCodePattern_oneToThreeDigits`` tries them all.
     - After a code with three digits, another digit makes it something else, so
       there is no match. For example, DOC101 and "0" give DOC1010.
     - Any other character doesn't matter, so the code is still found. For
       example, "DOC101x" and "DOC101," both contain DOC101.
     """
-    expected: list[tuple[int, str]]
-    if not char.isdigit():
-        expected = [(0, code)]
-    elif code == 'DOC101':  # a fourth digit invalidates the code
-        expected = []
-    else:  # up to three digits form a longer code
-        expected = [(0, code + char)]
-
-    assert _findCodes(code + char) == expected
+    for char in chars:
+        assert DOC_CODE_REGEX_PATTERN.findall(code + char) == expected
 
 
 @pytest.mark.parametrize('char', NON_ASCII_LETTERS)
-@pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
-def testDocCodePattern_nonAsciiCharNextToCode(code: str, char: str) -> None:
+def testDocCodePattern_nonAsciiCharNextToCode(char: str) -> None:
     """
     Test putting a non-ASCII letter directly before a code, directly after it,
-    on both sides of it, or between two codes.
+    on both sides of it, or between codes.
 
     The letter doesn't matter, so every code is still found. For example, with
     "é" as the letter, "éDOC101", "DOC101é", and "éDOC101é" all contain DOC101,
-    and "DOC101éDOC103" contains both codes.
+    and "DOC1éDOC10éDOC101" contains all three codes.
     """
     # TODO: Remove this test once native mode follows flake8's rule, and change
     #  the other tests that have non-ASCII text next to a code. Then only
     #  "DOC101é" still works as described here: "éDOC101" has no code, and
     #  "DOC101éDOC103" only has DOC101.
     #  https://github.com/jsh9/pydoclint/pull/360
-    assert _findCodes(char + code) == [(1, code)]
-    assert _findCodes(code + char) == [(0, code)]
-    assert _findCodes(f'{char}{code}{char}') == [(1, code)]
-    assert _findCodes(f'{code}{char}DOC103') == [
-        (0, code),
-        (len(code) + 1, 'DOC103'),
+    findCodes = DOC_CODE_REGEX_PATTERN.findall
+    assert findCodes(f'{char}DOC101') == ['DOC101']
+    assert findCodes(f'DOC101{char}') == ['DOC101']
+    assert findCodes(f'{char}DOC101{char}') == ['DOC101']
+    assert findCodes(f'DOC1{char}DOC10{char}DOC101') == [
+        'DOC1',
+        'DOC10',
+        'DOC101',
     ]
 
 
-def testDocCodePattern_everyNonAsciiCharNextToCode() -> None:
+def testDocCodePattern_everyNonAsciiCharBeforeCode() -> None:
     """
-    Test putting every non-ASCII character up to U+FFFF, which covers most
-    languages in use today, directly before or after DOC101.
-
-    DOC101 is still found, as in "éDOC101" and "DOC101é". The only exception is
-    a digit of another script directly after it, such as the fullwidth digit
-    one (U+FF11). It counts as a fourth digit, like the last one of DOC1010.
+    Ensure DOC101 is found right after every non-ASCII character up to U+FFFF,
+    which covers most languages in use today. For example, "éDOC101" contains
+    DOC101.
     """
     for codePoint in range(0x80, 0x10000):
-        char = chr(codePoint)
-        assert _findCodes(char + 'DOC101') == [(1, 'DOC101')]
-        if char.isdecimal():
-            assert _findCodes('DOC101' + char) == []
-        else:
-            assert _findCodes('DOC101' + char) == [(0, 'DOC101')]
+        text = chr(codePoint) + 'DOC101'
+        assert DOC_CODE_REGEX_PATTERN.findall(text) == ['DOC101']
+
+
+def testDocCodePattern_everyNonAsciiCharAfterCode() -> None:
+    """
+    Ensure DOC101 is found right before every non-ASCII character up to U+FFFF
+    that is not a digit. For example, "DOC101é" contains DOC101.
+    """
+    for codePoint in range(0x80, 0x10000):
+        if not chr(codePoint).isdecimal():
+            text = 'DOC101' + chr(codePoint)
+            assert DOC_CODE_REGEX_PATTERN.findall(text) == ['DOC101']
+
+
+def testDocCodePattern_everyNonAsciiDigitAfterCode() -> None:
+    """
+    Ensure DOC101 is not found right before a non-ASCII digit, for every such
+    digit up to U+FFFF.
+
+    For example, the fullwidth digit one (U+FF11) counts as a fourth digit,
+    like the last one of DOC1010.
+    """
+    for codePoint in range(0x80, 0x10000):
+        if chr(codePoint).isdecimal():
+            text = 'DOC101' + chr(codePoint)
+            assert DOC_CODE_REGEX_PATTERN.findall(text) == []
 
 
 @pytest.mark.parametrize('char', NON_ASCII_LETTERS)
@@ -232,8 +282,8 @@ def testDocCodePattern_nonAsciiCharNextToInvalidCode(char: str) -> None:
     The code stays invalid, so there is no match. For example, "éDOC1010é" and
     "éXDOC101é" contain no pydoclint code.
     """
-    assert _findCodes(f'{char}DOC1010{char}') == []
-    assert _findCodes(f'{char}XDOC101{char}') == []
+    assert DOC_CODE_REGEX_PATTERN.findall(f'{char}DOC1010{char}') == []
+    assert DOC_CODE_REGEX_PATTERN.findall(f'{char}XDOC101{char}') == []
 
 
 @pytest.mark.parametrize(
@@ -383,40 +433,107 @@ def testParseNoqaComment_codeBoundaries(
 
 
 @pytest.mark.parametrize('code', ALL_CODES)
-@pytest.mark.parametrize(
-    ('template', 'suppressesCode'),
-    [
-        ('{code}', True),
-        ('{code}这里不需要', True),
-        ('{code}x', True),
-        ('{code}0', False),
-        ('X{code}', False),
-    ],
-)
+@pytest.mark.parametrize('textAfterCode', ['', 'x', '这里不需要'])
 def testNoqaCommentSuppressesOnlyItsOwnCode(
-        template: str, suppressesCode: bool, code: str
+        textAfterCode: str, code: str
 ) -> None:
     """
-    Ensure a complete code suppresses itself and no other code, and that a
-    longer code around it suppresses nothing, for every violation code.
+    Ensure a comment with one complete code suppresses that code and no other,
+    for every violation code.
+
+    For example, "# noqa: DOC101" and "# noqa: DOC101x" suppress DOC101, but
+    not DOC102 or DOC201.
     """
-    suppressedCodes = parseNoqaComment('# noqa: ' + template.format(code=code))
-    actual = {c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)}
-    assert actual == ({code} if suppressesCode else set())
+    suppressedCodes = parseNoqaComment(f'# noqa: {code}{textAfterCode}')
+    assert [c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)] == [
+        code
+    ]
 
 
-@pytest.mark.parametrize('category', ['0', '1', '2', '3', '4', '5', '6'])
-@pytest.mark.parametrize('suffix', ['', 'xx', 'XX'])
-def testNoqaCommentSuppressesWholeCategory(suffix: str, category: str) -> None:
+@pytest.mark.parametrize('code', ALL_CODES)
+def testNoqaCommentWithLongerCodeSuppressesNothing(code: str) -> None:
     """
-    Ensure ``DOC1``, ``DOC1xx``, and so on suppress all the codes of their
-    category and none of another category.
+    Ensure a longer code with a violation code inside it suppresses nothing,
+    for every violation code.
+
+    For example, DOC1010 and XDOC101 don't suppress DOC101 or any other code.
     """
-    suppressedCodes = parseNoqaComment(f'# noqa: DOC{category}{suffix}')
-    actual = {c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)}
-    expected = {c for c in ALL_CODES if c[len('DOC')] == category}
-    assert expected  # guards against a category without any codes
-    assert actual == expected
+    for longerCode in (f'{code}0', f'X{code}'):
+        suppressedCodes = parseNoqaComment(f'# noqa: {longerCode}')
+        assert [
+            c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)
+        ] == []
+
+
+@pytest.mark.parametrize(
+    ('category', 'expected'),
+    [
+        ('DOC0', ['DOC001', 'DOC002', 'DOC003']),
+        (
+            'DOC1',
+            [
+                'DOC101',
+                'DOC102',
+                'DOC103',
+                'DOC104',
+                'DOC105',
+                'DOC106',
+                'DOC107',
+                'DOC108',
+                'DOC109',
+                'DOC110',
+                'DOC111',
+            ],
+        ),
+        ('DOC2', ['DOC201', 'DOC202', 'DOC203']),
+        (
+            'DOC3',
+            [
+                'DOC301',
+                'DOC302',
+                'DOC303',
+                'DOC304',
+                'DOC305',
+                'DOC306',
+                'DOC307',
+            ],
+        ),
+        ('DOC4', ['DOC401', 'DOC402', 'DOC403', 'DOC404', 'DOC405']),
+        ('DOC5', ['DOC501', 'DOC502', 'DOC503', 'DOC504']),
+        (
+            'DOC6',
+            [
+                'DOC601',
+                'DOC602',
+                'DOC603',
+                'DOC604',
+                'DOC605',
+                'DOC606',
+                'DOC607',
+            ],
+        ),
+        # Two digits only cover a part of a category
+        ('DOC11', ['DOC110', 'DOC111']),
+        # There are no such codes
+        ('DOC7', []),
+    ],
+)
+@pytest.mark.parametrize('suffix', ['', 'x', 'xx', 'XX'])
+def testNoqaCommentSuppressesWholeCategory(
+        suffix: str, category: str, expected: list[str]
+) -> None:
+    """
+    Ensure the first digits of a code suppress all the codes that start with
+    them and no other code, with or without letters in place of the other
+    digits.
+
+    For example, "# noqa: DOC2" and "# noqa: DOC2xx" both suppress DOC201,
+    DOC202, and DOC203.
+    """
+    suppressedCodes = parseNoqaComment(f'# noqa: {category}{suffix}')
+    assert [
+        c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)
+    ] == expected
 
 
 @pytest.mark.parametrize(

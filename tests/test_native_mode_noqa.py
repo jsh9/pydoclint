@@ -93,41 +93,32 @@ def testNativeModeCliDefinitionNoqa(style: str) -> None:
     assert 'DOC101: Function `funcDefinitionComment`' in result.output
 
 
-@pytest.mark.parametrize(
-    ('funcName', 'expectedCodes'),
-    [
-        ('noComment', {'DOC101', 'DOC103'}),
-        ('exactCode', {'DOC103'}),
-        ('exactCodes', set()),
-        ('prefix', set()),
-        ('placeholder', set()),
-        ('placeholderOfOtherCategory', {'DOC101', 'DOC103'}),
-        ('tooManyDigits', {'DOC101', 'DOC103'}),
-        ('otherLinterCode', {'DOC101', 'DOC103'}),
-        ('validAfterTooManyDigits', {'DOC101'}),
-        ('nonAsciiAfterCode', set()),
-        ('nonAsciiBeforeCode', {'DOC101'}),
-        ('nonAsciiBetweenCodes', set()),
-    ],
-)
 @pytest.mark.parametrize('location', ['docstring', 'definition'])
-def testNativeModeNoqaCodeBoundaries(
-        location: str, funcName: str, expectedCodes: set[str]
-) -> None:
+def testNativeModeNoqaCodeBoundaries(location: str) -> None:
     """
-    Ensure native mode reports exactly the violations that the docstring of
-    each function in ``code_boundaries.py`` says it must report, with both
-    values of ``--native-mode-noqa-location``.
+    Ensure native mode reports exactly the violations that the docstrings in
+    ``code_boundaries.py`` ask for, with both values of
+    ``--native-mode-noqa-location``.
 
     For example, ``exactCode`` has the comment ``# noqa: DOC101``, so only
-    DOC103 must be reported.
+    DOC103 must be reported. ``exactCodes`` has ``# noqa: DOC101, DOC103``, so
+    nothing must be reported.
     """
     violations = _checkFile(
         filename=DATA_DIR / 'code_boundaries.py',
         style='google',
         nativeModeNoqaLocation=location,
     )
-
-    codes = [v.fullErrorCode for v in violations if f'`{funcName}`' in str(v)]
-
-    assert sorted(codes) == sorted(expectedCodes)
+    assert list(map(str, violations)) == [
+        'DOC101: Function `noComment`: Docstring contains fewer arguments than in function signature.',
+        'DOC103: Function `noComment`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
+        'DOC103: Function `exactCode`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
+        'DOC101: Function `placeholderOfOtherCategory`: Docstring contains fewer arguments than in function signature.',
+        'DOC103: Function `placeholderOfOtherCategory`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
+        'DOC101: Function `tooManyDigits`: Docstring contains fewer arguments than in function signature.',
+        'DOC103: Function `tooManyDigits`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
+        'DOC101: Function `otherLinterCode`: Docstring contains fewer arguments than in function signature.',
+        'DOC103: Function `otherLinterCode`: Docstring arguments are different from function arguments. (Or could be other formatting issues: https://jsh9.github.io/pydoclint/violation_codes.html#notes-on-doc103 ). Arguments in the function signature but not in the docstring: [arg2: int].',
+        'DOC101: Function `validAfterTooManyDigits`: Docstring contains fewer arguments than in function signature.',
+        'DOC101: Function `nonAsciiBeforeCode`: Docstring contains fewer arguments than in function signature.',
+    ]
