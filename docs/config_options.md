@@ -1,6 +1,6 @@
 # Configuration options of _pydoclint_
 
-There are many configuration options available. They can be used invidually or
+There are many configuration options available. They can be used individually or
 together.
 
 For how to actually implement these options in your commands, please read this
