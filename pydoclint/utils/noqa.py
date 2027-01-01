@@ -15,9 +15,9 @@ ALLOWED_NOQA_LOCATIONS = {'definition', 'docstring'}
 
 # Finds "DOC" with one to three digits. A code must not be cut out of a longer
 # one, so there is no match right after an ASCII letter or digit (`XDOC101`),
-# or right before another digit (`DOC1010`). Anything else may touch a code,
-# such as the letters in `DOC1xx`, punctuation, or non-ASCII text without a
-# space in between.
+# or right before another digit of any script (`DOC1010`). Anything else may
+# touch a code, such as the letters in `DOC1xx`, punctuation, or non-ASCII
+# letters without a space in between.
 #
 # Only "DOC" ignores case. If the whole pattern did, `[A-Za-z]` would also
 # match four non-ASCII letters, such as the Turkish dotless i (U+0131).
