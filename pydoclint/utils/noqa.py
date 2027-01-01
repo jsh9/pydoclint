@@ -13,20 +13,44 @@ if TYPE_CHECKING:
 
 ALLOWED_NOQA_LOCATIONS = {'definition', 'docstring'}
 
-# Finds "DOC" with one to three digits. A code must not be cut out of a longer
-# one, so there is no match right after an ASCII letter or digit (`XDOC101`),
-# or right before another digit of any script (`DOC1010`). Anything else may
-# touch a code, such as the letters in `DOC1xx`, punctuation, or non-ASCII
-# letters without a space in between.
-#
-# Only "DOC" ignores case. If the whole pattern did, `[A-Za-z]` would also
-# match four non-ASCII letters, such as the Turkish dotless i (U+0131).
-DOC_CODE_REGEX_PATTERN = re.compile(r'(?<![A-Za-z0-9])(?i:DOC)\d{1,3}(?!\d)')
+# Native mode reads the codes of a noqa comment by the same rule as flake8:
+# they come right after the colon, separated by commas or whitespace, and the
+# list ends at the first thing that is not a code. The list can also have codes
+# of other linters, so the pattern accepts them too. As in flake8's pattern,
+# the separator is optional: codes without one, such as `DOC101DOC103`, stay in
+# the list as a single item, which is not a DOC code.
+NOQA_CODE_LIST_REGEX_PATTERN = re.compile(
+    r'(?:[A-Z]+[0-9]+[,\s]*)+', flags=re.IGNORECASE
+)
+NOQA_CODE_SEPARATOR_REGEX_PATTERN = re.compile(r'[,\s]+')
+
+# Meant for `fullmatch()` on one item of the list. A code with fewer than three
+# digits stands for every code that starts with it.
+DOC_CODE_REGEX_PATTERN = re.compile(r'DOC[0-9]{1,3}', flags=re.IGNORECASE)
 
 
 def parseNoqaComment(comment: str) -> set[str]:
     """
     Extract DOCxxx violation codes from a ``# noqa`` style comment.
+
+    The codes must come right after the colon, separated by commas or
+    whitespace. The list ends at the first thing that is not a code, as in
+    flake8.
+
+    Some things are different from flake8 on purpose:
+
+    - A comment without a list of codes, such as ``# noqa`` or
+      ``# noqa: see DOC101``, suppresses nothing. In flake8, it suppresses
+      everything.
+    - Codes may be lowercase.
+    - Any whitespace is allowed before and after the colon.
+    - Native mode reads the first ``# noqa`` (in any letter case), as flake8
+      does. If a comment has none, native mode reads the first other word
+      ``noqa``, as in ``#noqa: DOC101`` and ``# reason noqa: DOC101``. flake8
+      reads nothing from such comments.
+    - ``noqa`` must be a whole word. flake8 takes ``# noqas`` and
+      ``# noqa_reason`` for a bare ``# noqa``. Native mode skips them and reads
+      a later ``noqa``, if there is one.
 
     Parameters
     ----------
@@ -36,25 +60,27 @@ def parseNoqaComment(comment: str) -> set[str]:
     Returns
     -------
     set[str]
-        A set of uppercase DOC error codes found in the comment.
+        A set of uppercase DOC error codes listed in the comment.
     """
-    commentBody = comment.lstrip('#').strip()
-    if not commentBody:
-        return set()
-
-    noqaMatch = re.search(r'\bnoqa\b', commentBody, flags=re.IGNORECASE)
+    noqaMatch = re.search(
+        r'# noqa\b', comment, flags=re.IGNORECASE
+    ) or re.search(r'\bnoqa\b', comment, flags=re.IGNORECASE)
     if noqaMatch is None:
         return set()
 
-    remainder = commentBody[noqaMatch.end() :]
+    remainder = comment[noqaMatch.end() :]
     remainder = remainder.lstrip()
     if not remainder.startswith(':'):
         return set()
 
-    remainder = remainder[1:]
+    codeList = NOQA_CODE_LIST_REGEX_PATTERN.match(remainder[1:].lstrip())
+    if codeList is None:
+        return set()
+
     return {
-        match.group(0).upper()
-        for match in DOC_CODE_REGEX_PATTERN.finditer(remainder)
+        item.upper()
+        for item in NOQA_CODE_SEPARATOR_REGEX_PATTERN.split(codeList.group(0))
+        if DOC_CODE_REGEX_PATTERN.fullmatch(item)
     }
 
 

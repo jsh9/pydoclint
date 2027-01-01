@@ -5,8 +5,17 @@
 - Fixed
   - In native mode, a longer code that contains a violation's code no longer
     suppresses it. For example, `# noqa: DOC1010` and `# noqa: XDOC101` don't
-    suppress `DOC101` anymore. This also means that codes need a separator: in
-    `# noqa: DOC101DOC103`, only `DOC101` counts (#359)
+    suppress `DOC101` anymore (#359)
+- Changed
+  - This is a breaking change: native mode reads `# noqa` comments by the same
+    rule as _flake8_. The codes come right after the colon, separated by commas
+    or whitespace, and the list ends at the first thing that isn't a code. Some
+    comments suppress less than before: `# noqa: DOC101 and DOC103` and
+    `# noqa: DOC101;DOC103` only suppress `DOC101`, and `# noqa: see DOC101`
+    and `# noqa: DOC101DOC103` suppress nothing. If a comment has more than one
+    `noqa`, only the first `# noqa` is read: `# noqa: E501  # noqa: DOC101` now
+    suppresses nothing, and `# see the noqa docs  # noqa: DOC101` now
+    suppresses `DOC101` (#360)
 
 ## [0.13.0] - 2027-01-01
 
