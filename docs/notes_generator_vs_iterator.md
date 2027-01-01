@@ -89,7 +89,8 @@ this one:
 
 > (Note: pydoclint only recognizes the bare name `Iterator`, not
 > `typing.Iterator`. If this is the `Iterator` from `typing` or
-> `collections.abc`, please import it directly and write `Iterator` instead.)
+> `collections.abc`, please import it using "from collections.abc import
+> Iterator" and write `Iterator` instead.)
 
 In stub files and abstract methods, a "Yields" section is enough to show that
 the function yields, unless its body has a "return" statement. If a function
