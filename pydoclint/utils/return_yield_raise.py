@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 from enum import Enum, auto
 from typing import TYPE_CHECKING
 
@@ -16,6 +17,16 @@ ExprType = type[ast.expr]
 YieldAndYieldFromTypes = tuple[type[ast.Yield], type[ast.YieldFrom]]
 FuncOrAsyncFuncTypes = tuple[type[ast.FunctionDef], type[ast.AsyncFunctionDef]]
 FuncOrAsyncFunc = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+# The return annotations that make a function a generator or an iterator. They
+# are only recognized as bare names (`Iterator`, not `typing.Iterator`).
+GENERATOR_NAMES: frozenset[str] = frozenset({'Generator', 'AsyncGenerator'})
+ITERATOR_NAMES: frozenset[str] = frozenset({
+    'Iterator',
+    'Iterable',
+    'AsyncIterator',
+    'AsyncIterable',
+})
 
 
 class GeneratorAnnotationKind(Enum):
@@ -71,20 +82,17 @@ def hasIteratorOrIterableAsReturnAnnotation(node: FuncOrAsyncFuncDef) -> bool:
     """
     Check whether ``node`` has a 'Iterator' or 'Iterable' return annotation
     """
-    return _getReturnAnnotationName(node) in {
-        'Iterator',
-        'Iterable',
-        'AsyncIterator',
-        'AsyncIterable',
-    }
+    return _getReturnAnnotationName(node) in ITERATOR_NAMES
 
 
 def _getReturnAnnotationName(node: FuncOrAsyncFuncDef) -> str | None:
     """
-    Get the terminal name of a bare or subscripted return annotation.
+    Get the name of a return annotation that is a bare name, with or without a
+    subscript (such as ``Iterator`` or ``Iterator[int]``).
 
-    Qualified names are recognized syntactically without resolving imports.
-    Other expressions, including string forward references, are not unwrapped.
+    Every other annotation gives None: a qualified name (such as
+    ``typing.Iterator[int]``), a union, a string forward reference, and so on.
+    Imports are not resolved.
     """
     annotation = node.returns
     if isinstance(annotation, ast.Subscript):
@@ -93,15 +101,61 @@ def _getReturnAnnotationName(node: FuncOrAsyncFuncDef) -> str | None:
     if isinstance(annotation, ast.Name):
         return annotation.id
 
-    if isinstance(annotation, ast.Attribute):
-        name = annotation.attr
-        while isinstance(annotation, ast.Attribute):
-            annotation = annotation.value
+    return None
 
-        if isinstance(annotation, ast.Name):
-            return name
+
+def getQualifiedGeneratorOrIteratorName(
+        node: FuncOrAsyncFuncDef,
+) -> str | None:
+    """
+    Get the name in the return annotation if it is a qualified (dotted) name
+    that ends with a generator or iterator name, such as ``typing.Iterator`` in
+    ``typing.Iterator[int]``. Otherwise, return None.
+
+    Such an annotation is not recognized as a generator or an iterator. This
+    function only finds it, so that violations can ask for the bare name.
+    Imports are not resolved, so ``np.random.Generator`` is found too.
+    """
+    annotation = node.returns
+    if isinstance(annotation, ast.Subscript):
+        annotation = annotation.value
+
+    if not isinstance(annotation, ast.Attribute):
+        return None
+
+    if annotation.attr not in GENERATOR_NAMES | ITERATOR_NAMES:
+        return None
+
+    root: ast.expr = annotation
+    while isinstance(root, ast.Attribute):
+        root = root.value
+
+    if isinstance(root, ast.Name):
+        return unparseName(annotation)
 
     return None
+
+
+def replaceReturnAnnotationName(
+        node: FuncOrAsyncFuncDef,
+        newName: str,
+) -> FuncOrAsyncFuncDef:
+    """
+    Copy ``node`` with another name in its return annotation, and keep the
+    subscript: with ``Iterator`` as the new name, ``typing.Iterator[int]``
+    becomes ``Iterator[int]``. ``node`` itself doesn't change.
+    """
+    newAnnotation: ast.expr = ast.Name(id=newName, ctx=ast.Load())
+    if isinstance(node.returns, ast.Subscript):
+        newAnnotation = ast.Subscript(
+            value=newAnnotation,
+            slice=node.returns.slice,
+            ctx=ast.Load(),
+        )
+
+    newNode = copy.copy(node)
+    newNode.returns = newAnnotation
+    return newNode
 
 
 def hasYieldStatements(node: FuncOrAsyncFuncDef) -> bool:
@@ -134,6 +188,18 @@ def hasBareReturnStatements(node: FuncOrAsyncFuncDef) -> bool:
         return isinstance(node_, ast.Return) and node_.value is None
 
     return _hasExpectedStatements(node, isThisNodeABareReturnStmt)
+
+
+def hasReturnStatementsWithValue(node: FuncOrAsyncFuncDef) -> bool:
+    """
+    Check whether the function node has return statements with something behind
+    the "return" (including "return None")
+    """
+
+    def isThisNodeAReturnStmtWithValue(node_: ast.AST) -> bool:
+        return isinstance(node_, ast.Return) and node_.value is not None
+
+    return _hasExpectedStatements(node, isThisNodeAReturnStmtWithValue)
 
 
 def hasRaiseStatements(node: FuncOrAsyncFuncDef) -> bool:
