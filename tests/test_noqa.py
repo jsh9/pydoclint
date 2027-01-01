@@ -10,11 +10,19 @@ from pydoclint.utils.noqa import (
     collectNoqaCodesByLine,
     parseNoqaComment,
 )
-from pydoclint.utils.violation import VIOLATION_CODES, Violation
 
+# All the violation codes in version 0.13.0. There is no need to add new ones,
+# because noqa comments treat all codes in the same way.
 ALL_CODES: list[str] = [
-    Violation(line=0, code=code).fullErrorCode for code in VIOLATION_CODES
-]
+    'DOC001', 'DOC002', 'DOC003',
+    'DOC101', 'DOC102', 'DOC103', 'DOC104', 'DOC105', 'DOC106',
+    'DOC107', 'DOC108', 'DOC109', 'DOC110', 'DOC111',
+    'DOC201', 'DOC202', 'DOC203',
+    'DOC301', 'DOC302', 'DOC303', 'DOC304', 'DOC305', 'DOC306', 'DOC307',
+    'DOC401', 'DOC402', 'DOC403', 'DOC404', 'DOC405',
+    'DOC501', 'DOC502', 'DOC503', 'DOC504',
+    'DOC601', 'DOC602', 'DOC603', 'DOC604', 'DOC605', 'DOC606', 'DOC607',
+]  # fmt: skip
 
 ASCII_LETTERS_AND_DIGITS: str = string.ascii_letters + string.digits
 
@@ -33,51 +41,59 @@ NON_ASCII_CHARS: list[str] = [
     '\uff11',  # fullwidth digit one: a decimal digit, but not an ASCII one
 ]
 
-NON_ASCII_WHITESPACE: list[str] = [
-    '\u00a0',  # no-break space
-    '\u2003',  # em space
-    '\u3000',  # ideographic space
-]
+# Every non-ASCII whitespace character
+NON_ASCII_WHITESPACE: str = (
+    '\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007'
+    '\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'
+)
+
+# The only non-ASCII letters that are the same as an ASCII letter for a regex
+# that ignores case, such as the Turkish dotless i (U+0131)
+LETTERS_EQUAL_TO_ASCII: str = '\u0130\u0131\u017f\u212a'
 
 
 @pytest.mark.parametrize(
-    ('text', 'isCode'),
+    'text', ['DOC1', 'DOC10', 'DOC101', 'DOC001', 'doc101', 'Doc101']
+)
+def testDocCodePattern_code(text: str) -> None:
+    """
+    Ensure DOC_CODE_REGEX_PATTERN accepts "DOC" with one to three digits, in
+    any letter case, such as DOC1 and doc101.
+    """
+    assert DOC_CODE_REGEX_PATTERN.fullmatch(text)
+
+
+@pytest.mark.parametrize(
+    'text',
     [
-        # One to three digits, in any case
-        ('DOC1', True),
-        ('DOC10', True),
-        ('DOC101', True),
-        ('DOC001', True),
-        ('doc101', True),
-        ('Doc101', True),
         # Too many or too few digits
-        ('DOC1010', False),
-        ('DOC' + '1' * 50, False),
-        ('DOC', False),
-        ('', False),
+        'DOC1010',
+        'DOC' + '1' * 50,
+        'DOC',
+        '',
         # Only a part of the text is a code
-        ('DOC1xx', False),
-        ('XDOC101', False),
-        ('DOC101DOC103', False),
-        ('DOC101,', False),
-        ('DOC101\n', False),
-        (' DOC101', False),
+        'DOC1xx',
+        'XDOC101',
+        'DOC101DOC103',
+        'DOC101,',
+        'DOC101\n',
+        ' DOC101',
         # Similar to a code
-        ('DOCxxx', False),
-        ('DOC-101', False),
-        ('DOC 101', False),
-        ('DO101', False),
-        ('D0C101', False),  # a zero instead of the letter "O"
-        ('F401', False),
-        ('101', False),
+        'DOCxxx',
+        'DOC-101',
+        'DOC 101',
+        'DO101',
+        'D0C101',  # a zero instead of the letter "O"
+        'F401',
+        '101',
     ],
 )
-def testDocCodePattern(text: str, isCode: bool) -> None:
+def testDocCodePattern_notACode(text: str) -> None:
     """
-    Ensure DOC_CODE_REGEX_PATTERN accepts a text only if the whole text is one
-    DOC code.
+    Ensure DOC_CODE_REGEX_PATTERN rejects a text if it isn't a DOC code, or if
+    only a part of it is one, such as F401 and "DOC101,".
     """
-    assert bool(DOC_CODE_REGEX_PATTERN.fullmatch(text)) is isCode
+    assert DOC_CODE_REGEX_PATTERN.fullmatch(text) is None
 
 
 @pytest.mark.parametrize('numDigits', [1, 2, 3])
@@ -121,18 +137,35 @@ def testDocCodePattern_sixOrMoreDigits(numDigits: int) -> None:
     'char', [*string.printable, *NON_ASCII_CHARS, *NON_ASCII_WHITESPACE]
 )
 @pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
-def testDocCodePattern_extraChar(code: str, char: str) -> None:
+def testDocCodePattern_charBeforeCode(code: str, char: str) -> None:
     """
-    Test adding one character directly before or after a code.
-
-    The result is not a code anymore, as in XDOC101, "DOC101,", "DOC101é", and
-    DOC1010. The only exception is an ASCII digit after a code with one or two
-    digits: DOC10 and "3" give DOC103, which is another code.
+    Ensure a code with one character directly before it is not a code anymore,
+    as in XDOC101, "(DOC101", and "éDOC101".
     """
-    # Only an ASCII digit can extend a code, and only up to three digits
-    isLongerCode = char in string.digits and code != 'DOC101'
-    assert bool(DOC_CODE_REGEX_PATTERN.fullmatch(code + char)) is isLongerCode
     assert DOC_CODE_REGEX_PATTERN.fullmatch(char + code) is None
+
+
+@pytest.mark.parametrize(
+    'char',
+    [
+        *string.ascii_letters,
+        *string.punctuation,
+        *string.whitespace,
+        *NON_ASCII_CHARS,
+        *NON_ASCII_WHITESPACE,
+    ],
+)
+@pytest.mark.parametrize('code', ['DOC1', 'DOC10', 'DOC101'])
+def testDocCodePattern_charAfterCode(code: str, char: str) -> None:
+    """
+    Ensure a code with one character directly after it is not a code anymore,
+    as in DOC101x, "DOC101,", and "DOC101é".
+
+    This leaves out the ASCII digits. They make another code, as in DOC10 and
+    "3", or one that is too long, as in DOC101 and "0". The tests of the number
+    of digits, such as ``testDocCodePattern_fourOrFiveDigits``, cover them.
+    """
+    assert DOC_CODE_REGEX_PATTERN.fullmatch(code + char) is None
 
 
 @pytest.mark.parametrize(
@@ -159,27 +192,40 @@ def testDocCodePattern_extraChar(code: str, char: str) -> None:
         ('DOC101, 103', 'DOC101, '),
         ('DOC101, DOC, DOC103', 'DOC101, '),
         ('DOC101 # noqa: DOC103', 'DOC101 '),
-        # The text must start with a code
-        ('', None),
-        (' DOC101', None),
-        (',DOC101', None),
-        ('(DOC101)', None),
-        ('101', None),
-        ('DOC', None),
-        ('see DOC101', None),
-        ('DOC-101', None),
     ],
 )
-def testNoqaCodeListPattern(text: str, expected: str | None) -> None:
+def testNoqaCodeListPattern(text: str, expected: str) -> None:
     """
     Ensure NOQA_CODE_LIST_REGEX_PATTERN takes codes of any linter from the
     start of a text, and stops at the first thing that is not a code.
 
-    - From "F401, DOC101 and DOC103", it takes "F401, DOC101 ".
-    - From "see DOC101", it takes nothing.
+    For example, from "F401, DOC101 and DOC103", it takes "F401, DOC101 ".
     """
     match = NOQA_CODE_LIST_REGEX_PATTERN.match(text)
-    assert (match.group(0) if match else None) == expected
+    assert match is not None
+    assert match.group(0) == expected
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        '',
+        ' DOC101',
+        ',DOC101',
+        '(DOC101)',
+        '101',
+        'DOC',
+        'see DOC101',
+        'DOC-101',
+        'éDOC101',
+    ],
+)
+def testNoqaCodeListPattern_noCodeAtStart(text: str) -> None:
+    """
+    Ensure NOQA_CODE_LIST_REGEX_PATTERN takes nothing from a text that doesn't
+    start with a code, such as "see DOC101" and "(DOC101)".
+    """
+    assert NOQA_CODE_LIST_REGEX_PATTERN.match(text) is None
 
 
 @pytest.mark.parametrize(
@@ -377,6 +423,7 @@ def testParseNoqaComment_codeList(
         (NON_ASCII_WHITESPACE, {'DOC101', 'DOC103'}),
         (ASCII_LETTERS_AND_DIGITS, set()),
         (string.punctuation.replace(',', ''), {'DOC101'}),
+        (LETTERS_EQUAL_TO_ASCII, set()),
         (NON_ASCII_CHARS, {'DOC101'}),
     ],
     ids=[
@@ -384,6 +431,7 @@ def testParseNoqaComment_codeList(
         'non-ASCII whitespace',
         'letters and digits',
         'punctuation',
+        'letters equal to ASCII letters',
         'non-ASCII characters',
     ],
 )
@@ -395,12 +443,13 @@ def testParseNoqaComment_charBetweenCodes(
 
     - A comma or whitespace separates them, so both codes count.
     - An ASCII letter or digit joins them into one unknown code, such as
-      DOC101xDOC103, so neither code counts.
+      DOC101xDOC103, so neither code counts. As in flake8, this is also true
+      for the four letters in LETTERS_EQUAL_TO_ASCII.
     - Any other character ends the list, so only DOC101 counts. For example,
       this is the case for "DOC101;DOC103" and "DOC101éDOC103".
     """
-    actual = {c: parseNoqaComment(f'# noqa: DOC101{c}DOC103') for c in chars}
-    assert actual == dict.fromkeys(chars, expected)
+    for char in chars:
+        assert parseNoqaComment(f'# noqa: DOC101{char}DOC103') == expected
 
 
 @pytest.mark.parametrize(
@@ -430,8 +479,8 @@ def testParseNoqaComment_charBeforeFirstCode(
     - With any other character, the comment has no list of codes, so nothing
       counts. For example, this is the case for "# noqa:(DOC101".
     """
-    actual = {c: parseNoqaComment(f'# noqa:{c}DOC101') for c in chars}
-    assert actual == dict.fromkeys(chars, expected)
+    for char in chars:
+        assert parseNoqaComment(f'# noqa:{char}DOC101') == expected
 
 
 @pytest.mark.parametrize(
@@ -462,78 +511,142 @@ def testParseNoqaComment_charAfterLastCode(
     - Any other character only ends the list, so DOC101 still counts. For
       example, this is the case for "DOC101.", "DOC101x", and "DOC101é".
     """
-    actual = {c: parseNoqaComment(f'# noqa: DOC101{c}') for c in chars}
-    assert actual == dict.fromkeys(chars, expected)
+    for char in chars:
+        assert parseNoqaComment(f'# noqa: DOC101{char}') == expected
 
 
-def testParseNoqaComment_everyNonAsciiCharBetweenCodes() -> None:
+def testParseNoqaComment_everyOtherCharBetweenCodes() -> None:
     """
-    Test putting every non-ASCII character up to U+FFFF, which covers most
-    languages in use today, between DOC101 and DOC103.
+    Ensure every non-ASCII character up to U+FFFF, which covers most languages
+    in use today, ends the list. So with such a character between DOC101 and
+    DOC103, only DOC101 counts, as in "DOC101éDOC103".
 
-    - Whitespace separates the codes, so both count.
-    - Four letters, such as the Turkish dotless i (U+0131), are the same as an
-      ASCII letter for a regex that ignores case. As in flake8, they join the
-      codes into one unknown code, so neither counts.
-    - Any other character ends the list, so only DOC101 counts, as in
-      "DOC101éDOC103".
+    This leaves out NON_ASCII_WHITESPACE and LETTERS_EQUAL_TO_ASCII, which
+    ``testParseNoqaComment_charBetweenCodes`` covers.
     """
     for codePoint in range(0x80, 0x10000):
         char = chr(codePoint)
-        if char.isspace():
-            expected = {'DOC101', 'DOC103'}
-        elif char in '\u0130\u0131\u017f\u212a':
-            expected = set()
-        else:
-            expected = {'DOC101'}
-
-        assert parseNoqaComment(f'# noqa: DOC101{char}DOC103') == expected
+        if char not in NON_ASCII_WHITESPACE + LETTERS_EQUAL_TO_ASCII:
+            comment = f'# noqa: DOC101{char}DOC103'
+            assert parseNoqaComment(comment) == {'DOC101'}
 
 
 @pytest.mark.parametrize('code', ALL_CODES)
 @pytest.mark.parametrize(
-    ('template', 'suppressesCode'),
+    'template',
     [
-        ('{code}', True),
-        ('{code}这里不需要', True),
-        ('{code}x', True),
-        ('{code} the reason', True),
-        ('F401, {code}', True),
-        ('{code}0', False),
-        ('X{code}', False),
-        ('{code}F401', False),
-        ('see {code}', False),
+        '{code}',
+        '{code}x',
+        '{code}这里不需要',
+        '{code} the reason',
+        'F401, {code}',
     ],
 )
-def testNoqaCommentSuppressesOnlyItsOwnCode(
-        template: str, suppressesCode: bool, code: str
-) -> None:
+def testNoqaCommentSuppressesOnlyItsOwnCode(template: str, code: str) -> None:
     """
-    Test every violation code in several comments. With DOC101 as the code:
+    Ensure a comment with one DOC code in its list suppresses that code and no
+    other, for every violation code.
 
-    - In the list, it suppresses itself and no other code. For example,
-      "# noqa: DOC101", "# noqa: F401, DOC101", and "# noqa: DOC101 the reason".
-    - Outside the list, it suppresses nothing: "# noqa: see DOC101".
-    - In a longer code, it suppresses nothing: "# noqa: DOC1010",
-      "# noqa: XDOC101", and "# noqa: DOC101F401".
+    For example, these comments suppress DOC101, but not DOC102 or DOC201:
+
+    - "# noqa: DOC101"
+    - "# noqa: F401, DOC101"
+    - "# noqa: DOC101 the reason"
     """
     suppressedCodes = parseNoqaComment('# noqa: ' + template.format(code=code))
-    actual = {c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)}
-    assert actual == ({code} if suppressesCode else set())
+    assert [c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)] == [
+        code
+    ]
 
 
-@pytest.mark.parametrize('category', ['0', '1', '2', '3', '4', '5', '6'])
-@pytest.mark.parametrize('suffix', ['', 'xx', 'XX'])
-def testNoqaCommentSuppressesWholeCategory(suffix: str, category: str) -> None:
+@pytest.mark.parametrize('code', ALL_CODES)
+@pytest.mark.parametrize(
+    'template', ['{code}0', 'X{code}', '{code}F401', 'see {code}']
+)
+def testNoqaCommentWithoutTheCodeSuppressesNothing(
+        template: str, code: str
+) -> None:
     """
-    Ensure ``DOC1``, ``DOC1xx``, and so on suppress all the codes of their
-    category and none of another category.
+    Ensure a code suppresses nothing if it is only a part of a longer code, or
+    if it is not in the list, for every violation code.
+
+    - In DOC1010, XDOC101, and DOC101F401, DOC101 is a part of a longer code.
+    - In "# noqa: see DOC101", DOC101 is not in the list, because "see" comes
+      right after the colon.
     """
-    suppressedCodes = parseNoqaComment(f'# noqa: DOC{category}{suffix}')
-    actual = {c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)}
-    expected = {c for c in ALL_CODES if c[len('DOC')] == category}
-    assert expected  # guards against a category without any codes
-    assert actual == expected
+    suppressedCodes = parseNoqaComment('# noqa: ' + template.format(code=code))
+    assert [c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)] == []
+
+
+@pytest.mark.parametrize(
+    ('category', 'expected'),
+    [
+        ('DOC0', ['DOC001', 'DOC002', 'DOC003']),
+        (
+            'DOC1',
+            [
+                'DOC101',
+                'DOC102',
+                'DOC103',
+                'DOC104',
+                'DOC105',
+                'DOC106',
+                'DOC107',
+                'DOC108',
+                'DOC109',
+                'DOC110',
+                'DOC111',
+            ],
+        ),
+        ('DOC2', ['DOC201', 'DOC202', 'DOC203']),
+        (
+            'DOC3',
+            [
+                'DOC301',
+                'DOC302',
+                'DOC303',
+                'DOC304',
+                'DOC305',
+                'DOC306',
+                'DOC307',
+            ],
+        ),
+        ('DOC4', ['DOC401', 'DOC402', 'DOC403', 'DOC404', 'DOC405']),
+        ('DOC5', ['DOC501', 'DOC502', 'DOC503', 'DOC504']),
+        (
+            'DOC6',
+            [
+                'DOC601',
+                'DOC602',
+                'DOC603',
+                'DOC604',
+                'DOC605',
+                'DOC606',
+                'DOC607',
+            ],
+        ),
+        # Two digits only cover a part of a category
+        ('DOC11', ['DOC110', 'DOC111']),
+        # There are no such codes
+        ('DOC7', []),
+    ],
+)
+@pytest.mark.parametrize('suffix', ['', 'x', 'xx', 'XX'])
+def testNoqaCommentSuppressesWholeCategory(
+        suffix: str, category: str, expected: list[str]
+) -> None:
+    """
+    Ensure the first digits of a code suppress all the codes that start with
+    them and no other code, with or without letters in place of the other
+    digits.
+
+    For example, "# noqa: DOC2" and "# noqa: DOC2xx" both suppress DOC201,
+    DOC202, and DOC203.
+    """
+    suppressedCodes = parseNoqaComment(f'# noqa: {category}{suffix}')
+    assert [
+        c for c in ALL_CODES if codeIsSuppressed(c, suppressedCodes)
+    ] == expected
 
 
 @pytest.mark.parametrize(
