@@ -1,6 +1,6 @@
 import shutil
 from pathlib import Path
-from textwrap import dedent
+from textwrap import dedent, indent
 
 import pytest
 from click.testing import CliRunner
@@ -206,6 +206,34 @@ def testBaselineNewViolations(
         for violation in next(iter(remainingViolationsInAllFiles.values()))
     ]
     assert strViolations == expectedNewViolations
+
+
+@pytest.mark.parametrize('autoRegenerate', [True, False])
+def testBaselineReportsExtraMatchingViolations(
+        tmp_path: Path,
+        autoRegenerate: bool,
+) -> None:
+    runner = CliRunner()
+    baseline = tmp_path / 'baseline.txt'
+    source = tmp_path / 'example.py'
+    args = ['--baseline', baseline.as_posix(), source.as_posix()]
+    # Nested functions in different scopes can produce the same messages.
+    nested = indent(badDocstringFunction, INDENT)
+    original = f'def first():\n{nested}'
+    source.write_text(original, encoding='utf-8')
+    result = runner.invoke(main, [*args, '--generate-baseline=True'])
+    assert result.exit_code == 0, result.output
+    recorded = baseline.read_bytes()
+
+    source.write_text(f'{original}\ndef second():\n{nested}', encoding='utf-8')
+    result = runner.invoke(
+        main, [*args, f'--auto-regenerate-baseline={autoRegenerate}']
+    )
+    assert result.exit_code == 1, result.output
+    for message in expectedNewViolations:
+        assert result.output.count(message) == 1
+
+    assert baseline.read_bytes() == recorded
 
 
 def testMergeBaselineKeepsUntouchedEntries() -> None:

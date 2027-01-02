@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from itertools import groupby
 from typing import TYPE_CHECKING
 
@@ -140,9 +140,12 @@ def calcUnfixedBaselineViolationsAndRemainingViolations(
     """
     unfixedBaselineViolations: list[str] = []
     remainingViolations: list[Violation] = []
+    baselineCounts = Counter(baselineViolations)
     for viol in actualViolations:
-        if str(viol) in baselineViolations:
-            unfixedBaselineViolations.append(str(viol))
+        message = str(viol)
+        if baselineCounts[message] > 0:
+            baselineCounts[message] -= 1
+            unfixedBaselineViolations.append(message)
         else:
             remainingViolations.append(viol)
 
